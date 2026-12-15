@@ -4,8 +4,25 @@ A MIDI note monitor plugin for FL Studio (VST3, Windows 64-bit). It shows what y
 real time: the keys you hold, the chord name, and which keys and scales fit what you've been playing.
 It makes no sound. It sits next to your synth in FL Studio's Patcher and listens to the same MIDI.
 
-> **Status: stage 1 of 5.** The plugin loads, receives MIDI, lists the notes you hold and has the
-> MIDI pass-through switch. The keyboard, chord name and scale finder come in the next stages.
+> **Status: stage 1 of 5.** The plugin loads, receives MIDI, lists the notes you hold, and has the
+> MIDI pass-through switch and a built-in updater. The keyboard, chord name and scale finder come in the next stages.
+
+## Quick install (no building)
+
+1. Open the [latest release](https://github.com/slideintomypictochat/ScaleSight/releases/latest) and
+   download `ScaleSight-Setup-<version>.exe`.
+2. Close FL Studio and run the installer. Windows may say *"Windows protected your PC"* because the
+   installer isn't code-signed: click **More info → Run anyway**.
+3. It installs `ScaleSight.vst3` into `C:\Program Files\Common Files\VST3` and the standalone app into
+   `C:\Program Files\ScaleSight`. Continue with [Step 3](#step-3-set-it-up-in-fl-studio-patcher-recommended).
+
+### Updating
+
+The button at the bottom right of ScaleSight's window checks GitHub when the window first opens
+(once per FL session). When a new stage is out it says **Update to v…**. Click it, save your project,
+then click **Install now**: ScaleSight downloads the installer, checks it against its published SHA-256
+checksum, and starts it. The installer asks you to close FL Studio, because Windows can't replace a plugin
+that FL has loaded. Reopen your project afterwards and the new version is loaded with your settings.
 
 ## What's in this folder
 
@@ -15,7 +32,9 @@ It makes no sound. It sits next to your synth in FL Studio's Patcher and listens
 | `core/` | The music-theory code (note names, and later chords and scales) in plain C++, with no JUCE. |
 | `Source/` | The plugin: `PluginProcessor` (audio side), `PluginEditor` (window), `NoteBridge.h` (lock-free hand-over between them), `Theme.h` (colours). |
 | `tests/` | Unit tests for `core/`. |
-| `.github/workflows/build.yml` | Lets GitHub build the Windows plugin and run the tests for you (Option A below). |
+| `installer/ScaleSight.iss` | The Windows installer (Inno Setup). |
+| `release-notes/` | The text of each GitHub release, one file per version. |
+| `.github/workflows/build.yml` | Builds the plugin, runs the tests and builds the installer on GitHub; publishes releases (see below). |
 
 ---
 
@@ -25,7 +44,8 @@ It makes no sound. It sits next to your synth in FL Studio's Patcher and listens
 
 Every push to the repository starts a build. Open the **Actions** tab on GitHub, click the newest
 **Build ScaleSight** run, and when it shows a green tick download **ScaleSight-Windows** at the bottom
-of the page. Unzip it. Inside is `VST3/ScaleSight.vst3` and `ScaleSight.exe` (the standalone app).
+of the page. Unzip it. Inside are the installer (`ScaleSight-Setup-<version>.exe`) and a zip of the
+`ScaleSight.vst3` plugin folder.
 
 If the build fails (red cross), click it, copy the red error text and send it to Claude.
 
@@ -86,10 +106,22 @@ Channel Rack channels:
 
 ---
 
+## Publishing a new release
+
+1. Set the new version in `CMakeLists.txt` (`project(ScaleSight VERSION 0.2.0)`). During the v1 build-up
+   the middle number is the stage.
+2. Add `release-notes/v0.2.0.md`, saying what's new and what to test.
+3. Commit, then push a matching tag: `git tag v0.2.0 && git push origin v0.2.0`.
+
+The workflow builds everything, checks the tag matches the version, and publishes the release with the
+installer, the VST3 zip and their `.sha256` files. Plugins already installed will offer the update.
+
 ## Good to know
 
 - **Settings are saved in your FL project**: pass-through and window size (from stage 4: the chosen
   scale too). Projects saved with the earlier web-interface version of ScaleSight open with default settings.
+- **Network use**: the only connection ScaleSight makes is to GitHub (api.github.com and github.com),
+  to check for and download updates. It sends nothing about you or your projects.
 - **Real-time safe**: the audio side never locks, allocates or talks to the window. The window
   reads note data from lock-free atomics on a 30 Hz timer.
 - **Note names** follow FL Studio's numbering: middle C (MIDI note 60) is **C5**.
