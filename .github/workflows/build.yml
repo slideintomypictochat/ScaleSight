@@ -74,6 +74,15 @@ jobs:
           if (-not (Test-Path $notes)) { throw "Missing $notes" }
           $stage = $env:VERSION.Split('.')[1]
           $title = if ($env:VERSION.StartsWith('0.')) { "ScaleSight $env:VERSION (Stage $stage)" } else { "ScaleSight $env:VERSION" }
-          gh release create $env:GITHUB_REF_NAME (Get-ChildItem dist -File).FullName `
-            --title $title --notes-file $notes --verify-tag
-          if ($LASTEXITCODE -ne 0) { throw "Couldn't create the release" }
+          $files = (Get-ChildItem dist -File).FullName
+          # The release may already exist if it was created on GitHub's website (which also creates
+          # the tag and starts this run): then set its title and notes and attach the files to it.
+          gh release view $env:GITHUB_REF_NAME *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release edit $env:GITHUB_REF_NAME --title $title --notes-file $notes
+            if ($LASTEXITCODE -ne 0) { throw "Couldn't update the release" }
+            gh release upload $env:GITHUB_REF_NAME $files --clobber
+          } else {
+            gh release create $env:GITHUB_REF_NAME $files --title $title --notes-file $notes --verify-tag
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Couldn't publish the release" }

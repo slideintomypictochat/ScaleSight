@@ -111,10 +111,14 @@ Channel Rack channels:
 1. Set the new version in `CMakeLists.txt` (`project(ScaleSight VERSION 0.2.0)`). During the v1 build-up
    the middle number is the stage.
 2. Add `release-notes/v0.2.0.md`, saying what's new and what to test.
-3. Commit, then push a matching tag: `git tag v0.2.0 && git push origin v0.2.0`.
+3. Commit and push, then publish a release with a matching tag, either way:
+   - **On GitHub**: **Releases → Draft a new release → Choose a tag**, type `v0.2.0`, pick
+     **Create new tag on publish**, set **Target** to the branch you pushed, and click **Publish release**.
+     The title and text can stay empty: the workflow fills them in from `release-notes/`.
+   - **With git**: `git tag v0.2.0 && git push origin v0.2.0`.
 
-The workflow builds everything, checks the tag matches the version, and publishes the release with the
-installer, the VST3 zip and their `.sha256` files. Plugins already installed will offer the update.
+The workflow builds everything (about 15 minutes), checks the tag matches the version, and attaches the
+installer, the VST3 zip and their `.sha256` files to the release. Plugins already installed will offer the update.
 
 ## Good to know
 
