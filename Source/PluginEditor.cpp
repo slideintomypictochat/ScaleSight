@@ -41,7 +41,7 @@ void ScaleSightEditor::timerCallback()
         activity = juce::jmax (0.0f, activity - 0.12f);
     lastNoteOnTotal = total;
 
-    if (activity != before)
+    if (! juce::exactlyEqual (activity, before))
         repaint (getLocalBounds().removeFromTop (56));
 
     if (proc.notes.version.load (std::memory_order_acquire) != lastVersion)
