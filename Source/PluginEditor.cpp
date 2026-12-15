@@ -1,112 +1,106 @@
 #include "PluginEditor.h"
-#include "BinaryData.h"
+#include "Theme.h"
+#include "scalesight/PitchClass.h"
 
 ScaleSightEditor::ScaleSightEditor (ScaleSightProcessor& p)
-    : AudioProcessorEditor (&p), proc (p), web (makeOptions())
+    : AudioProcessorEditor (&p),
+      proc (p),
+      passThroughAttachment (p.params, ScaleSightProcessor::passThroughId, passThroughButton)
 {
-    addAndMakeVisible (web);
+    heldLabel.setFont (Theme::bodyFont().withHeight (20.0f));
+    heldLabel.setColour (juce::Label::textColourId, Theme::text);
+    heldLabel.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (heldLabel);
+
+    passThroughButton.setColour (juce::ToggleButton::textColourId, Theme::text);
+    passThroughButton.setColour (juce::ToggleButton::tickColourId, Theme::accent);
+    passThroughButton.setColour (juce::ToggleButton::tickDisabledColourId, Theme::textDim);
+    passThroughButton.setTooltip ("Copy incoming MIDI to ScaleSight's MIDI output, "
+                                  "so it can be chained to a synth via FL's MIDI ports.");
+    addAndMakeVisible (passThroughButton);
 
     setResizable (true, true);
-    setResizeLimits (820, 560, 1800, 1200);
+    setResizeLimits (640, 360, 2400, 1400);
     setSize (proc.editorWidth, proc.editorHeight);
 
-    web.goToURL (juce::WebBrowserComponent::getResourceProviderRoot());
+    refreshHeldNotes();
     startTimerHz (30);
-}
-
-juce::WebBrowserComponent::Options ScaleSightEditor::makeOptions()
-{
-    using Options = juce::WebBrowserComponent::Options;
-
-    // DAWs live in Program Files, which WebView2 can't write to, so give it a temp folder.
-    const auto webviewData = juce::File::getSpecialLocation (juce::File::tempDirectory)
-                                 .getChildFile ("ScaleSightWebView2");
-
-    return Options{}
-        .withBackend (Options::Backend::webview2)
-        .withWinWebView2Options (Options::WinWebView2{}
-                                     .withUserDataFolder (webviewData)
-                                     .withBackgroundColour (juce::Colour (0xff0e131c)))
-        .withNativeIntegrationEnabled()
-        .withKeepPageLoadedWhenBrowserIsHidden()
-        .withResourceProvider ([] (const juce::String& url) { return getResource (url); })
-
-        .withEventListener ("ready", [this] (juce::var) { onPageReady(); })
-
-        .withEventListener ("uiNote", [this] (juce::var v)
-        {
-            proc.addUiNote ((int) v.getProperty ("note", -1), (bool) v.getProperty ("on", false));
-        })
-
-        .withEventListener ("uiState", [this] (juce::var v)
-        {
-            proc.setUiState (juce::JSON::toString (v, true));
-        })
-
-        .withEventListener ("info", [this] (juce::var v)
-        {
-            proc.publishInfo ((int) v.getProperty ("key", 0),
-                              (int) v.getProperty ("mode", 0),
-                              (int) v.getProperty ("chordRoot", 0),
-                              (int) v.getProperty ("chordType", 0));
-        });
-}
-
-std::optional<juce::WebBrowserComponent::Resource> ScaleSightEditor::getResource (const juce::String& url)
-{
-    const auto path = url.fromFirstOccurrenceOf ("/", false, false);   // "" or "index.html"
-
-    if (path.isEmpty() || path == "index.html")
-    {
-        const auto* bytes = reinterpret_cast<const std::byte*> (BinaryData::index_html);
-        return juce::WebBrowserComponent::Resource {
-            std::vector<std::byte> (bytes, bytes + BinaryData::index_htmlSize),
-            "text/html; charset=utf-8" };
-    }
-
-    return std::nullopt;
-}
-
-void ScaleSightEditor::onPageReady()
-{
-    pageReady = true;
-
-    // Restore the settings saved in your project.
-    const auto saved = juce::JSON::parse (proc.getUiState());
-    if (saved.isObject())
-        web.emitEventIfBrowserIsVisible ("state", saved);
-
-    sendHeldNotes();
 }
 
 void ScaleSightEditor::timerCallback()
 {
-    if (pageReady && proc.heldVersion.load() != lastVersion)
-        sendHeldNotes();
+    // MIDI activity light: lights up on any new note-on, then fades.
+    std::uint32_t total = 0;
+    for (auto& c : proc.notes.noteOnCount)
+        total += c.load (std::memory_order_relaxed);
+
+    const float before = activity;
+    if (total != lastNoteOnTotal)
+        activity = 1.0f;
+    else
+        activity = juce::jmax (0.0f, activity - 0.12f);
+    lastNoteOnTotal = total;
+
+    if (activity != before)
+        repaint (getLocalBounds().removeFromTop (56));
+
+    if (proc.notes.version.load (std::memory_order_acquire) != lastVersion)
+        refreshHeldNotes();
 }
 
-void ScaleSightEditor::sendHeldNotes()
+void ScaleSightEditor::refreshHeldNotes()
 {
-    lastVersion = proc.heldVersion.load();
+    lastVersion = proc.notes.version.load (std::memory_order_acquire);
 
-    juce::Array<juce::var> notes;
+    juce::StringArray names;
     for (int n = 0; n < 128; ++n)
-        if (proc.held[(size_t) n].load())
-            notes.add (n);
+        if (proc.notes.held[(size_t) n].load (std::memory_order_relaxed))
+            names.add (scalesight::noteName (n));
 
-    auto* obj = new juce::DynamicObject();
-    obj->setProperty ("held", notes);
-    web.emitEventIfBrowserIsVisible ("notes", juce::var (obj));
+    heldLabel.setText (names.isEmpty() ? juce::String ("Play something...")
+                                       : "Held: " + names.joinIntoString ("  "),
+                       juce::dontSendNotification);
+    heldLabel.setColour (juce::Label::textColourId, names.isEmpty() ? Theme::textDim : Theme::text);
 }
 
 void ScaleSightEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xff0e131c));
+    g.fillAll (Theme::background);
+
+    auto header = getLocalBounds().removeFromTop (56).reduced (20, 0);
+
+    g.setColour (Theme::text);
+    g.setFont (Theme::titleFont());
+    g.drawText ("ScaleSight", header, juce::Justification::centredLeft);
+
+    // MIDI activity light, top right
+    auto light = header.removeFromRight (70);
+    g.setFont (Theme::smallFont());
+    g.setColour (Theme::textDim);
+    g.drawText ("MIDI", light.removeFromLeft (40), juce::Justification::centredRight);
+    const auto dot = light.withSizeKeepingCentre (12, 12).toFloat();
+    g.setColour (Theme::outline);
+    g.fillEllipse (dot);
+    g.setColour (Theme::accent.withAlpha (activity));
+    g.fillEllipse (dot);
+
+    g.setColour (Theme::outline);
+    g.drawHorizontalLine (56, 0.0f, (float) getWidth());
+
+    g.setColour (Theme::panel);
+    g.fillRoundedRectangle (heldLabel.getBounds().toFloat(), 8.0f);
 }
 
 void ScaleSightEditor::resized()
 {
-    web.setBounds (getLocalBounds());
+    auto area = getLocalBounds();
+    area.removeFromTop (56);
+
+    auto footer = area.removeFromBottom (48).reduced (20, 8);
+    passThroughButton.setBounds (footer.removeFromLeft (220));
+
+    heldLabel.setBounds (area.reduced (20));
+
     proc.editorWidth  = getWidth();
     proc.editorHeight = getHeight();
 }

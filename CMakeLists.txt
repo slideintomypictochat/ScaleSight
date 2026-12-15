@@ -1,10 +1,26 @@
 cmake_minimum_required(VERSION 3.22)
-project(ScaleSight VERSION 0.1.0)
+project(ScaleSight VERSION 1.0.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# ---- Get JUCE -------------------------------------------------------------
+option(SCALESIGHT_BUILD_PLUGIN "Build the JUCE plugin (downloads JUCE)" ON)
+option(SCALESIGHT_BUILD_TESTS  "Build the unit tests (downloads Catch2)" ON)
+
+# ---- Music-theory core: plain C++, no JUCE --------------------------------
+add_subdirectory(core)
+
+# ---- Unit tests ------------------------------------------------------------
+if(SCALESIGHT_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
+
+# ---- The plugin ------------------------------------------------------------
+if(NOT SCALESIGHT_BUILD_PLUGIN)
+    return()
+endif()
+
 # By default CMake downloads JUCE 8.0.9 from GitHub the first time you build.
 # If you already have JUCE on disk, pass -DJUCE_DIR=path/to/JUCE instead.
 if(DEFINED JUCE_DIR)
@@ -18,7 +34,6 @@ else()
     FetchContent_MakeAvailable(JUCE)
 endif()
 
-# ---- Plugin formats -------------------------------------------------------
 set(SCALESIGHT_FORMATS VST3 Standalone)
 if(APPLE)
     list(APPEND SCALESIGHT_FORMATS AU)
@@ -28,37 +43,35 @@ juce_add_plugin(ScaleSight
     PRODUCT_NAME                "ScaleSight"
     COMPANY_NAME                "Malachi"
     BUNDLE_ID                   com.malachi.scalesight
+    # Keep these two codes unchanged: the DAW identifies the plugin by them.
     PLUGIN_MANUFACTURER_CODE    Mlch
     PLUGIN_CODE                 ScSi
     FORMATS                     ${SCALESIGHT_FORMATS}
-    # Loaded as an instrument so FL Studio and Ableton both accept it.
-    # It makes no sound: it listens to MIDI and passes it straight through.
+    # Registered as an instrument so FL Studio puts it in the Channel Rack and the
+    # Patcher feeds it MIDI. It outputs silence.
     IS_SYNTH                    TRUE
     NEEDS_MIDI_INPUT            TRUE
     NEEDS_MIDI_OUTPUT           TRUE
     IS_MIDI_EFFECT              FALSE
-    EDITOR_WANTS_KEYBOARD_FOCUS TRUE
-    NEEDS_WEB_BROWSER           TRUE
-    NEEDS_WEBVIEW2              TRUE      # Windows: build WebView2 into the plugin (no extra DLL)
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     VST3_CATEGORIES             Instrument Tools
     COPY_PLUGIN_AFTER_BUILD     FALSE)
-
-# The whole interface is one HTML file, baked into the plugin.
-juce_add_binary_data(ScaleSightUI SOURCES ui/index.html)
 
 target_sources(ScaleSight PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp)
 
+target_include_directories(ScaleSight PRIVATE Source)
+
 target_compile_definitions(ScaleSight PUBLIC
-    JUCE_WEB_BROWSER=1
+    JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
-    JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1)
+    JUCE_DISPLAY_SPLASH_SCREEN=0)
 
 target_link_libraries(ScaleSight
     PRIVATE
-        ScaleSightUI
+        scalesight_core
         juce::juce_audio_utils
     PUBLIC
         juce::juce_recommended_config_flags

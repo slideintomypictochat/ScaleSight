@@ -2,20 +2,23 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <array>
 #include <atomic>
+#include "NoteBridge.h"
 
-/*  ScaleSight's audio side.
-    It makes no sound. Every block it:
-      1. adds any notes you clicked on the plugin's keyboard to the MIDI stream,
-      2. notes which keys are currently held, for the window to show,
-      3. passes all MIDI straight through, so a synth after it still plays.
+/*  ScaleSight's audio side. It makes no sound. Every block it:
+      1. notes which keys are held and counts note-ons, for the window (via NoteBridge),
+      2. adds any notes clicked on the plugin's own keyboard,
+      3. if Pass-through is on, copies the MIDI to its output; otherwise outputs no MIDI.
+
+    processBlock is real-time safe: no locks, no allocation (all buffers are sized in
+    prepareToPlay), no calls into the window.
 */
 class ScaleSightProcessor : public juce::AudioProcessor
 {
 public:
     ScaleSightProcessor();
 
-    void prepareToPlay (double sampleRate, int) override;
-    void releaseResources() override {}
+    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override;
     bool isBusesLayoutSupported (const BusesLayout&) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using AudioProcessor::processBlock;
@@ -39,33 +42,33 @@ public:
     void setStateInformation (const void*, int) override;
 
     //==== Shared with the window ===============================================
-    /** Notes currently held (0-127). Written by the audio thread, read by the window. */
-    std::array<std::atomic<bool>, 128> held {};
-    std::atomic<uint32_t> heldVersion { 0 };
+    NoteBridge notes;
+    juce::AudioProcessorValueTreeState params;
 
-    /** Called by the window when you click a key, so the note is also sent on to your synth. */
+    /** Called on the message thread when a key on the plugin's keyboard is clicked.
+        Lock-free: the note is queued and picked up by the next processBlock. */
     void addUiNote (int note, bool isOn);
 
-    /** The window's settings (mode, chosen key, one-octave view...) saved in your project. */
-    juce::String getUiState() const;
-    void setUiState (const juce::String& json);
-
-    /** Read-only values a DAW controller script can read (e.g. for the Launchkey screen). */
+    /** Read-only values a DAW controller script can read (e.g. for a Launchkey screen).
+        Set from the message thread; filled in from stage 3 onwards. */
     void publishInfo (int key, int mode, int chordRoot, int chordType);
 
-    int editorWidth = 980, editorHeight = 640;
+    /** Window size, saved with the project. Message thread only. */
+    int editorWidth = 900, editorHeight = 520;
+
+    static constexpr const char* passThroughId = "passThrough";
 
 private:
-    juce::MidiMessageCollector uiNotes;
-    std::atomic<bool> prepared { false };
+    static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
-    mutable juce::CriticalSection stateLock;
-    juce::String uiState;
+    // Clicked notes: single-producer (message thread) / single-consumer (audio thread) queue.
+    // Each entry packs the note number in bits 0-6 and note-on in bit 7.
+    juce::AbstractFifo uiNoteFifo { 256 };
+    std::array<std::uint8_t, 256> uiNoteData {};
 
-    juce::AudioParameterInt* pKey       = nullptr;   // 0 none, 1-12 major C..B, 13-24 minor C..B
-    juce::AudioParameterInt* pMode      = nullptr;   // 0 Scale, 1 Key, 2 Flow
-    juce::AudioParameterInt* pChordRoot = nullptr;   // 0 none, 1-12 C..B
-    juce::AudioParameterInt* pChordType = nullptr;   // 0 none, else index in the chord list
+    juce::MidiBuffer outMidi;   // pre-allocated in prepareToPlay, swapped with the host's buffer
+
+    std::atomic<float>* passThrough = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ScaleSightProcessor)
 };

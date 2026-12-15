@@ -1,20 +1,38 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
-static juce::AudioParameterInt* makeInfoParam (const char* id, const char* name, int maxValue)
+namespace
 {
     // Information only: hidden from automation so the DAW never records it.
-    return new juce::AudioParameterInt (juce::ParameterID { id, 1 }, name, 0, maxValue, 0,
-                                        juce::AudioParameterIntAttributes().withAutomatable (false));
+    std::unique_ptr<juce::AudioParameterInt> makeInfoParam (const char* id, const char* name, int maxValue)
+    {
+        return std::make_unique<juce::AudioParameterInt> (juce::ParameterID { id, 1 }, name, 0, maxValue, 0,
+                                                          juce::AudioParameterIntAttributes().withAutomatable (false));
+    }
+
+    constexpr int maxMidiBytesPerBlock = 8192;
+}
+
+juce::AudioProcessorValueTreeState::ParameterLayout ScaleSightProcessor::createLayout()
+{
+    juce::AudioProcessorValueTreeState::ParameterLayout layout;
+
+    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { passThroughId, 1 },
+                                                            "MIDI pass-through", false));
+
+    // For controller scripts. Their exact meaning is defined in stages 3 and 4.
+    layout.add (makeInfoParam ("key",       "Key",        24));   // 0 none, 1-12 major C..B, 13-24 minor C..B
+    layout.add (makeInfoParam ("mode",      "Mode",        2));   // 0 none, 1 detected, 2 locked
+    layout.add (makeInfoParam ("chordRoot", "Chord root", 12));   // 0 none, 1-12 C..B
+    layout.add (makeInfoParam ("chordType", "Chord type", 63));   // 0 none, else chord-type index
+    return layout;
 }
 
 ScaleSightProcessor::ScaleSightProcessor()
-    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true))
+    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      params (*this, nullptr, "ScaleSight", createLayout())
 {
-    addParameter (pKey       = makeInfoParam ("key",       "Key",        24));
-    addParameter (pMode      = makeInfoParam ("mode",      "Mode",        2));
-    addParameter (pChordRoot = makeInfoParam ("chordRoot", "Chord root", 12));
-    addParameter (pChordType = makeInfoParam ("chordType", "Chord type", 63));
+    passThrough = params.getRawParameterValue (passThroughId);
 }
 
 bool ScaleSightProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -23,21 +41,25 @@ bool ScaleSightProcessor::isBusesLayoutSupported (const BusesLayout& layouts) co
     return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
 }
 
-void ScaleSightProcessor::prepareToPlay (double sampleRate, int)
+void ScaleSightProcessor::prepareToPlay (double, int)
 {
-    uiNotes.reset (sampleRate);
-    prepared = true;
+    outMidi.ensureSize (maxMidiBytesPerBlock);
+}
+
+void ScaleSightProcessor::releaseResources()
+{
+    notes.allNotesOff();
 }
 
 void ScaleSightProcessor::addUiNote (int note, bool isOn)
 {
-    if (! prepared || note < 0 || note > 127)
+    if (note < 0 || note > 127)
         return;
 
-    auto msg = isOn ? juce::MidiMessage::noteOn (1, note, (juce::uint8) 100)
-                    : juce::MidiMessage::noteOff (1, note);
-    msg.setTimeStamp (juce::Time::getMillisecondCounterHiRes() * 0.001);
-    uiNotes.addMessageToQueue (msg);
+    const auto scope = uiNoteFifo.write (1);
+    if (scope.blockSize1 > 0)
+        uiNoteData[(size_t) scope.startIndex1] = (std::uint8_t) (note | (isOn ? 0x80 : 0));
+    // If the queue is full the click is dropped: harmless, and it never blocks.
 }
 
 void ScaleSightProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -45,85 +67,94 @@ void ScaleSightProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     juce::ScopedNoDenormals noDenormals;
     buffer.clear();   // silent: the sound comes from your synth
 
-    // 1. notes clicked on the plugin's keyboard
-    juce::MidiBuffer clicked;
-    uiNotes.removeNextBlockOfMessages (clicked, buffer.getNumSamples());
-    if (! clicked.isEmpty())
-        midi.addEvents (clicked, 0, buffer.getNumSamples(), 0);
+    const bool passMidi = passThrough->load (std::memory_order_relaxed) >= 0.5f;
 
-    // 2. track held keys (MIDI is left untouched, so it passes straight through)
-    bool changed = false;
+    // outMidi keeps its pre-allocated storage across blocks (clear() does not free it).
+    // It only grows if a single block carries more than maxMidiBytesPerBlock of MIDI.
+    outMidi.clear();
+
+    // 1. incoming MIDI
     for (const auto meta : midi)
     {
         const auto m = meta.getMessage();
+
         if (m.isNoteOn())
-        {
-            changed |= ! held[(size_t) m.getNoteNumber()].exchange (true);
-        }
+            notes.noteOn (m.getNoteNumber());
         else if (m.isNoteOff())
-        {
-            changed |= held[(size_t) m.getNoteNumber()].exchange (false);
-        }
+            notes.noteOff (m.getNoteNumber());
         else if (m.isAllNotesOff() || m.isAllSoundOff())
-        {
-            for (auto& h : held)
-                changed |= h.exchange (false);
-        }
+            notes.allNotesOff();
+
+        if (passMidi)
+            outMidi.addEvent (m, meta.samplePosition);
     }
 
-    if (changed)
-        ++heldVersion;
+    // 2. notes clicked on ScaleSight's own keyboard
+    const auto scope = uiNoteFifo.read (uiNoteFifo.getNumReady());
+    auto handleClick = [&] (int index)
+    {
+        const auto packed = uiNoteData[(size_t) index];
+        const int note = packed & 0x7f;
+        const bool isOn = (packed & 0x80) != 0;
+
+        if (isOn) notes.noteOn (note);
+        else      notes.noteOff (note);
+
+        if (passMidi)
+            outMidi.addEvent (isOn ? juce::MidiMessage::noteOn (1, note, (juce::uint8) 100)
+                                   : juce::MidiMessage::noteOff (1, note),
+                              0);
+    };
+    for (int i = 0; i < scope.blockSize1; ++i) handleClick (scope.startIndex1 + i);
+    for (int i = 0; i < scope.blockSize2; ++i) handleClick (scope.startIndex2 + i);
+
+    // 3. hand the result back to the host (a swap, so nothing is copied or allocated)
+    midi.swapWith (outMidi);
 }
 
 void ScaleSightProcessor::publishInfo (int key, int mode, int chordRoot, int chordType)
 {
-    auto set = [] (juce::AudioParameterInt* p, int v)
+    auto set = [this] (const char* id, int v)
     {
-        v = juce::jlimit (p->getRange().getStart(), p->getRange().getEnd(), v);
-        if (p->get() != v)
-            *p = v;
+        if (auto* p = dynamic_cast<juce::AudioParameterInt*> (params.getParameter (id)))
+        {
+            v = juce::jlimit (p->getRange().getStart(), p->getRange().getEnd(), v);
+            if (p->get() != v)
+                *p = v;
+        }
     };
-    set (pKey, key);
-    set (pMode, mode);
-    set (pChordRoot, chordRoot);
-    set (pChordType, chordType);
-}
-
-juce::String ScaleSightProcessor::getUiState() const
-{
-    const juce::ScopedLock sl (stateLock);
-    return uiState;
-}
-
-void ScaleSightProcessor::setUiState (const juce::String& json)
-{
-    const juce::ScopedLock sl (stateLock);
-    uiState = json;
+    set ("key", key);
+    set ("mode", mode);
+    set ("chordRoot", chordRoot);
+    set ("chordType", chordType);
 }
 
 void ScaleSightProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
-    juce::ValueTree tree ("ScaleSight");
-    tree.setProperty ("uiState", getUiState(), nullptr);
-    tree.setProperty ("width",   editorWidth,  nullptr);
-    tree.setProperty ("height",  editorHeight, nullptr);
+    auto state = params.copyState();
+    state.setProperty ("stateVersion", 1,            nullptr);
+    state.setProperty ("width",        editorWidth,  nullptr);
+    state.setProperty ("height",       editorHeight, nullptr);
 
-    if (auto xml = tree.createXml())
+    if (auto xml = state.createXml())
         copyXmlToBinary (*xml, dest);
 }
 
 void ScaleSightProcessor::setStateInformation (const void* data, int size)
 {
-    if (auto xml = getXmlFromBinary (data, size))
-    {
-        const auto tree = juce::ValueTree::fromXml (*xml);
-        if (! tree.hasType ("ScaleSight"))
-            return;
+    auto xml = getXmlFromBinary (data, size);
+    if (xml == nullptr)
+        return;
 
-        setUiState (tree.getProperty ("uiState").toString());
-        editorWidth  = tree.getProperty ("width",  editorWidth);
-        editorHeight = tree.getProperty ("height", editorHeight);
-    }
+    auto state = juce::ValueTree::fromXml (*xml);
+
+    // Projects saved by the old web-UI version have no "stateVersion": start fresh for those.
+    if (! state.hasType (params.state.getType()) || ! state.hasProperty ("stateVersion"))
+        return;
+
+    editorWidth  = state.getProperty ("width",  editorWidth);
+    editorHeight = state.getProperty ("height", editorHeight);
+    params.replaceState (state);
 }
 
 juce::AudioProcessorEditor* ScaleSightProcessor::createEditor()
