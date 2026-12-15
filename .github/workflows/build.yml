@@ -1,14 +1,33 @@
 name: Build ScaleSight
 
+# Every push: build the plugin, run the tests, build the installer, upload them as a workflow artifact.
+# Pushing a version tag (e.g. v0.2.0) also publishes a GitHub release, which the plugin's updater finds.
 on:
   push:
+    branches: ['**']
+    tags: ['v*']
   workflow_dispatch:
+
+permissions:
+  contents: write   # needed to publish releases
 
 jobs:
   windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Read the version from CMakeLists.txt
+        shell: pwsh
+        run: |
+          $m = Select-String -Path CMakeLists.txt -Pattern 'project\(ScaleSight VERSION ([0-9]+\.[0-9]+\.[0-9]+)\)'
+          if (-not $m) { throw "Couldn't find the version in CMakeLists.txt" }
+          $v = $m.Matches[0].Groups[1].Value
+          "VERSION=$v" >> $env:GITHUB_ENV
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$v") {
+            throw "Tag $env:GITHUB_REF_NAME doesn't match the CMakeLists.txt version $v"
+          }
+          Write-Host "Building ScaleSight $v"
 
       - name: Set up the build
         run: cmake -B build
@@ -19,10 +38,42 @@ jobs:
       - name: Run the unit tests
         run: ctest --test-dir build -C Release --output-on-failure
 
-      - name: Upload the finished plugin
+      - name: Build the installer and the zip
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc "/DAppVersion=$env:VERSION" installer\ScaleSight.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+
+          Compress-Archive -Path build\ScaleSight_artefacts\Release\VST3\ScaleSight.vst3 `
+                           -DestinationPath "dist\ScaleSight-$env:VERSION-VST3.zip"
+
+          # Checksums: the plugin's updater refuses an installer that doesn't match its .sha256 file.
+          Get-ChildItem dist -File | Where-Object { $_.Extension -ne '.sha256' } | ForEach-Object {
+            $hash = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower()
+            "$hash  $($_.Name)" | Out-File -Encoding ascii -NoNewline "$($_.FullName).sha256"
+          }
+          Get-ChildItem dist
+
+      - name: Upload the build
         uses: actions/upload-artifact@v4
         with:
           name: ScaleSight-Windows
-          path: |
-            build/ScaleSight_artefacts/Release/VST3
-            build/ScaleSight_artefacts/Release/Standalone/*.exe
+          path: dist/*
+
+      - name: Publish the GitHub release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = "release-notes\v$env:VERSION.md"
+          if (-not (Test-Path $notes)) { throw "Missing $notes" }
+          $stage = $env:VERSION.Split('.')[1]
+          $title = if ($env:VERSION.StartsWith('0.')) { "ScaleSight $env:VERSION (Stage $stage)" } else { "ScaleSight $env:VERSION" }
+          gh release create $env:GITHUB_REF_NAME (Get-ChildItem dist -File).FullName `
+            --title $title --notes-file $notes --verify-tag
+          if ($LASTEXITCODE -ne 0) { throw "Couldn't create the release" }

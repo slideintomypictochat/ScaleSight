@@ -19,12 +19,103 @@ ScaleSightEditor::ScaleSightEditor (ScaleSightProcessor& p)
                                   "so it can be chained to a synth via FL's MIDI ports.");
     addAndMakeVisible (passThroughButton);
 
+    updateButton.onClick = [this] { updateButtonClicked(); };
+    addAndMakeVisible (updateButton);
+    proc.updater->addChangeListener (this);
+    refreshUpdateButton();
+    proc.updater->checkOncePerSession();
+
     setResizable (true, true);
     setResizeLimits (640, 360, 2400, 1400);
     setSize (proc.editorWidth, proc.editorHeight);
 
     refreshHeldNotes();
     startTimerHz (30);
+}
+
+ScaleSightEditor::~ScaleSightEditor()
+{
+    proc.updater->removeChangeListener (this);
+}
+
+void ScaleSightEditor::changeListenerCallback (juce::ChangeBroadcaster*)
+{
+    refreshUpdateButton();
+}
+
+void ScaleSightEditor::refreshUpdateButton()
+{
+    using State = Updater::State;
+    const auto s = proc.updater->getSnapshot();
+
+    juce::String text, tip;
+    bool enabled = true, highlight = false;
+
+    switch (s.state)
+    {
+        case State::idle:             text = "Check for updates"; break;
+        case State::checking:         text = "Checking for updates..."; enabled = false; break;
+        case State::upToDate:         text = "Up to date"; tip = "Click to check again."; break;
+        case State::updateAvailable:  text = "Update to v" + s.latestVersion; highlight = true; tip = s.releaseName; break;
+        case State::downloading:      text = "Downloading " + juce::String (juce::roundToInt (s.progress * 100.0f)) + "%";
+                                      enabled = false; break;
+        case State::installerStarted: text = "Installer started"; enabled = false;
+                                      tip = "Follow the installer. When it asks, close FL Studio, then reopen your project."; break;
+        case State::failed:           text = "Update check failed - retry"; tip = s.message; break;
+    }
+
+    updateButton.setButtonText (text);
+    updateButton.setTooltip (tip);
+    updateButton.setEnabled (enabled);
+    updateButton.setColour (juce::TextButton::buttonColourId, highlight ? Theme::accent : Theme::panel);
+    updateButton.setColour (juce::TextButton::textColourOffId, highlight ? Theme::background : Theme::text);
+}
+
+void ScaleSightEditor::updateButtonClicked()
+{
+    using State = Updater::State;
+    const auto s = proc.updater->getSnapshot();
+
+    if (s.state != State::updateAvailable)
+    {
+        proc.updater->checkForUpdates();
+        return;
+    }
+
+    const auto pageUrl = s.releasePageUrl;
+
+    if (! s.canInstall)
+    {
+        juce::URL (pageUrl).launchInDefaultBrowser();
+        return;
+    }
+
+    const auto message = s.releaseName + " is available (you have v" + Updater::currentVersion() + ").\n\n"
+                         "1. Save your FL Studio project first.\n"
+                         "2. ScaleSight downloads the installer and starts it. Windows asks for permission.\n"
+                         "3. The installer asks you to close FL Studio, because a loaded plugin can't be replaced.\n"
+                         "4. Reopen your project: the new version loads, with your settings.";
+
+    auto options = juce::MessageBoxOptions()
+                       .withIconType (juce::MessageBoxIconType::InfoIcon)
+                       .withTitle ("Update ScaleSight")
+                       .withMessage (message)
+                       .withButton ("Install now")
+                       .withButton ("What's new")
+                       .withButton ("Later")
+                       .withParentComponent (this);
+
+    juce::Component::SafePointer<ScaleSightEditor> safeThis (this);
+    juce::AlertWindow::showAsync (options, [safeThis, pageUrl] (int result)
+    {
+        if (safeThis == nullptr)
+            return;
+
+        if (result == 1)
+            safeThis->proc.updater->downloadAndInstall();
+        else if (result == 2)
+            juce::URL (pageUrl).launchInDefaultBrowser();
+    });
 }
 
 void ScaleSightEditor::timerCallback()
@@ -73,6 +164,12 @@ void ScaleSightEditor::paint (juce::Graphics& g)
     g.setFont (Theme::titleFont());
     g.drawText ("ScaleSight", header, juce::Justification::centredLeft);
 
+    const int titleWidth = juce::GlyphArrangement::getStringWidthInt (Theme::titleFont(), "ScaleSight");
+    g.setColour (Theme::textDim);
+    g.setFont (Theme::smallFont());
+    g.drawText ("v" + Updater::currentVersion(), header.withTrimmedLeft (titleWidth + 10),
+                juce::Justification::centredLeft);
+
     // MIDI activity light, top right
     auto light = header.removeFromRight (70);
     g.setFont (Theme::smallFont());
@@ -98,6 +195,7 @@ void ScaleSightEditor::resized()
 
     auto footer = area.removeFromBottom (48).reduced (20, 8);
     passThroughButton.setBounds (footer.removeFromLeft (220));
+    updateButton.setBounds (footer.removeFromRight (220));
 
     heldLabel.setBounds (area.reduced (20));
 

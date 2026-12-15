@@ -3,6 +3,7 @@
 #include <array>
 #include <atomic>
 #include "NoteBridge.h"
+#include "Updater.h"
 
 /*  ScaleSight's audio side. It makes no sound. Every block it:
       1. notes which keys are held and counts note-ons, for the window (via NoteBridge),
@@ -52,6 +53,9 @@ public:
     /** Read-only values a DAW controller script can read (e.g. for a Launchkey screen).
         Set from the message thread; filled in from stage 3 onwards. */
     void publishInfo (int key, int mode, int chordRoot, int chordType);
+
+    /** Update checker, shared by all ScaleSight instances (see Updater.h). */
+    juce::SharedResourcePointer<Updater> updater;
 
     /** Window size, saved with the project. Message thread only. */
     int editorWidth = 900, editorHeight = 520;

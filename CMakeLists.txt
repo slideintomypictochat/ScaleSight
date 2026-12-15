@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
-project(ScaleSight VERSION 1.0.0)
+# Version = release tag. During the v1 build-up MINOR is the stage: 0.1.x = stage 1 ... 0.5.x = stage 5.
+# Bump this before tagging a release (the release workflow checks that the tag matches).
+project(ScaleSight VERSION 0.1.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -55,17 +57,19 @@ juce_add_plugin(ScaleSight
     IS_MIDI_EFFECT              FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     VST3_CATEGORIES             Instrument Tools
+    NEEDS_CURL                  TRUE      # Linux only: networking for the updater
     COPY_PLUGIN_AFTER_BUILD     FALSE)
 
 target_sources(ScaleSight PRIVATE
     Source/PluginProcessor.cpp
-    Source/PluginEditor.cpp)
+    Source/PluginEditor.cpp
+    Source/Updater.cpp)
 
 target_include_directories(ScaleSight PRIVATE Source)
 
 target_compile_definitions(ScaleSight PUBLIC
     JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
+    JUCE_USE_CURL=1                       # Linux only; Windows uses its own networking
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0)
 
@@ -73,6 +77,7 @@ target_link_libraries(ScaleSight
     PRIVATE
         scalesight_core
         juce::juce_audio_utils
+        juce::juce_cryptography
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
