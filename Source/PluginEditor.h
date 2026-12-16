@@ -1,16 +1,24 @@
 #pragma once
 #include "PluginProcessor.h"
+#include "components/ChordDisplay.h"
+#include "components/ControlBar.h"
+#include "components/KeyboardView.h"
+#include "components/ScaleFinderPanel.h"
 
-/*  ScaleSight's window (stage 1).
-    Shows the plugin is alive and receiving MIDI: a list of held notes and a MIDI activity light,
-    plus the Pass-through switch and the update button.
-    The keyboard, chord name and scale finder arrive in stages 2-4.
+/*  ScaleSight's window.
 
-    It reads the audio side's NoteBridge on a 30 Hz timer; it never blocks the audio thread.
+      header:   ScaleSight v1.0.0                       MIDI o   [Up to date]
+      middle:   [ chord name + held notes ]   [ scales that fit: top 5 ]
+      controls: Scale [root] [scale] [x] Follow best match     Keys [6 octaves] [x] Pass-through
+      bottom:   the keyboard
+
+    Everything is refreshed from the processor's analysis on a 30 Hz timer. The window never
+    talks to the audio thread directly except through Processor::addUiNote (a lock-free queue).
 */
 class ScaleSightEditor : public juce::AudioProcessorEditor,
                          private juce::Timer,
-                         private juce::ChangeListener
+                         private juce::ChangeListener,
+                         private juce::MidiKeyboardState::Listener
 {
 public:
     explicit ScaleSightEditor (ScaleSightProcessor&);
@@ -21,22 +29,36 @@ public:
 
 private:
     void timerCallback() override;
-    void refreshHeldNotes();
-    void changeListenerCallback (juce::ChangeBroadcaster*) override;   // updater state changed
+    void syncKeyboard();
+    void refreshAnalysis();
+    void refreshMidiLight();
+
+    // clicks on the on-screen keyboard
+    void handleNoteOn (juce::MidiKeyboardState*, int channel, int note, float velocity) override;
+    void handleNoteOff (juce::MidiKeyboardState*, int channel, int note, float velocity) override;
+
+    // updater
+    void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void refreshUpdateButton();
     void updateButtonClicked();
 
     ScaleSightProcessor& proc;
+    juce::LookAndFeel_V4 lookAndFeel;
 
-    juce::Label heldLabel;
-    juce::ToggleButton passThroughButton { "MIDI pass-through" };
-    juce::AudioProcessorValueTreeState::ButtonAttachment passThroughAttachment;
+    ChordDisplay chordDisplay;
+    ScaleFinderPanel finder;
+    ControlBar controls;
+    juce::MidiKeyboardState keyboardState;   // what the keyboard draws: held notes + clicked keys
+    KeyboardView keyboard { keyboardState };
     juce::TextButton updateButton;
-    juce::TooltipWindow tooltips { this, 300 };
+    juce::TooltipWindow tooltips { this, 400 };
 
-    std::uint32_t lastVersion = ~0u;
+    std::bitset<128> clickedNotes;   // keys held down with the mouse
+    bool syncing = false;            // true while copying held notes into keyboardState
+
+    std::uint32_t lastSerial = ~0u;
     std::uint32_t lastNoteOnTotal = 0;
-    float activity = 0.0f;   // MIDI light brightness, 0..1
+    float activity = 0.0f;           // MIDI light brightness, 0..1
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ScaleSightEditor)
 };

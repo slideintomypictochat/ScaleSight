@@ -6,14 +6,22 @@ namespace Theme
 {
     inline const juce::Colour background { 0xff0e131c };
     inline const juce::Colour panel      { 0xff161d29 };
+    inline const juce::Colour panelHover { 0xff1d2635 };
     inline const juce::Colour outline    { 0xff263042 };
     inline const juce::Colour text       { 0xffe6ebf2 };
     inline const juce::Colour textDim    { 0xff8a96a8 };
     inline const juce::Colour accent     { 0xff4fb3ff };   // held notes, active controls
-    inline const juce::Colour inScale    { 0xff2f6f5a };   // stage 4: notes in the locked scale
-    inline const juce::Colour outOfScale { 0xffff7a59 };   // stage 4: held notes outside it
+    inline const juce::Colour outOfScale { 0xffff7a59 };   // held notes outside the shown scale
+    inline const juce::Colour scaleTint  { 0xff3ccf91 };   // keys in the shown scale
+    inline const juce::Colour sustain    { 0xffffc857 };
+
+    // keyboard
+    inline const juce::Colour whiteKey   { 0xffd5dbe4 };
+    inline const juce::Colour blackKey   { 0xff1a212d };
+    inline const juce::Colour keyLine    { 0xff7d8796 };
 
     inline juce::Font titleFont()  { return juce::Font (juce::FontOptions (22.0f, juce::Font::bold)); }
     inline juce::Font bodyFont()   { return juce::Font (juce::FontOptions (15.0f)); }
     inline juce::Font smallFont()  { return juce::Font (juce::FontOptions (13.0f)); }
+    inline juce::Font boldFont (float height) { return juce::Font (juce::FontOptions (height, juce::Font::bold)); }
 }

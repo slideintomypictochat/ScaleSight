@@ -6,6 +6,8 @@ FetchContent_Declare(Catch2
 FetchContent_MakeAvailable(Catch2)
 
 add_executable(ScaleSightTests
+    ChordDetectorTests.cpp
+    KeyFinderTests.cpp
     PitchClassTests.cpp
     VersionTests.cpp)
 

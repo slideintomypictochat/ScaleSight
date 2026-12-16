@@ -61,9 +61,14 @@ juce_add_plugin(ScaleSight
     COPY_PLUGIN_AFTER_BUILD     FALSE)
 
 target_sources(ScaleSight PRIVATE
+    Source/Analysis.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
-    Source/Updater.cpp)
+    Source/Updater.cpp
+    Source/components/ChordDisplay.cpp
+    Source/components/ControlBar.cpp
+    Source/components/KeyboardView.cpp
+    Source/components/ScaleFinderPanel.cpp)
 
 target_include_directories(ScaleSight PRIVATE Source)
 

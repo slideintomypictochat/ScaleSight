@@ -2,21 +2,29 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <array>
 #include <atomic>
+#include <optional>
 #include "NoteBridge.h"
+#include "Analysis.h"
 #include "Updater.h"
 
 /*  ScaleSight's audio side. It makes no sound. Every block it:
-      1. notes which keys are held and counts note-ons, for the window (via NoteBridge),
+      1. tracks which notes sound (including the sustain pedal) and counts note-ons, for the
+         window (via NoteBridge),
       2. adds any notes clicked on the plugin's own keyboard,
       3. if Pass-through is on, copies the MIDI to its output; otherwise outputs no MIDI.
 
     processBlock is real-time safe: no locks, no allocation (all buffers are sized in
     prepareToPlay), no calls into the window.
+
+    The chord and scale analysis runs on the UI thread, on a 30 Hz timer owned by the processor
+    (so the scale history keeps building while the window is closed).
 */
-class ScaleSightProcessor : public juce::AudioProcessor
+class ScaleSightProcessor : public juce::AudioProcessor,
+                            private juce::Timer
 {
 public:
     ScaleSightProcessor();
+    ~ScaleSightProcessor() override;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
@@ -42,30 +50,56 @@ public:
     void getStateInformation (juce::MemoryBlock&) override;
     void setStateInformation (const void*, int) override;
 
-    //==== Shared with the window ===============================================
+    //==== Parameter IDs ========================================================
+    static constexpr const char* passThroughId   = "passThrough";
+    static constexpr const char* scaleRootId     = "scaleRoot";      // 0 = none, 1..12 = C..B
+    static constexpr const char* scaleTypeId     = "scaleType";      // index into the scale list
+    static constexpr const char* followBestId    = "followBest";     // highlight the best match
+    static constexpr const char* keyboardRangeId = "keyboardRange";  // 0/1/2 = 5/6/7 octaves
+
+    //==== Shared with the window (UI thread only, except `notes`) ==============
     NoteBridge notes;
     juce::AudioProcessorValueTreeState params;
+    Analysis analysis;
+    juce::SharedResourcePointer<Updater> updater;
 
-    /** Called on the message thread when a key on the plugin's keyboard is clicked.
+    /** Called on the UI thread when a key on the plugin's keyboard is clicked.
         Lock-free: the note is queued and picked up by the next processBlock. */
     void addUiNote (int note, bool isOn);
 
-    /** Read-only values a DAW controller script can read (e.g. for a Launchkey screen).
-        Set from the message thread; filled in from stage 3 onwards. */
-    void publishInfo (int key, int mode, int chordRoot, int chordType);
+    struct ScaleChoice { int root; scalesight::ScaleType type; };
 
-    /** Update checker, shared by all ScaleSight instances (see Updater.h). */
-    juce::SharedResourcePointer<Updater> updater;
+    /** The scale shown on the keyboard: the one picked by hand, or the best match when
+        "Follow best match" is on. Nothing when no scale is chosen. */
+    std::optional<ScaleChoice> currentScale() const;
 
-    /** Window size, saved with the project. Message thread only. */
-    int editorWidth = 900, editorHeight = 520;
+    /** Picks a scale by hand (turns "Follow best match" off). root -1 = none. */
+    void chooseScale (int root, scalesight::ScaleType type);
 
-    static constexpr const char* passThroughId = "passThrough";
+    /** Sharps or flats for note and chord names right now. */
+    scalesight::Spelling currentSpelling() const;
+
+    /** Number of octaves shown on the keyboard (5, 6 or 7). */
+    int keyboardOctaves() const;
+
+    /** Window size, saved with the project. UI thread only. */
+    int editorWidth = 1000, editorHeight = 600;
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+    void timerCallback() override;   // runs the analysis
+    void publishInfo();
 
-    // Clicked notes: single-producer (message thread) / single-consumer (audio thread) queue.
+    // audio thread: note on/off with the sustain pedal taken into account
+    void handleNoteOn (int note) noexcept;
+    void handleNoteOff (int note) noexcept;
+    void handleSustain (bool isDown) noexcept;
+    void handleAllNotesOff() noexcept;
+
+    std::array<bool, 128> keyDown {}, sustained {};   // audio thread only
+    bool sustainDown = false;                        // audio thread only
+
+    // Clicked notes: single-producer (UI thread) / single-consumer (audio thread) queue.
     // Each entry packs the note number in bits 0-6 and note-on in bit 7.
     juce::AbstractFifo uiNoteFifo { 256 };
     std::array<std::uint8_t, 256> uiNoteData {};
@@ -73,6 +107,9 @@ private:
     juce::MidiBuffer outMidi;   // pre-allocated in prepareToPlay, swapped with the host's buffer
 
     std::atomic<float>* passThrough = nullptr;
+    std::atomic<bool> resetRequested { false };   // set by releaseResources, applied on the audio thread
+
+    double lastTickMs = 0.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ScaleSightProcessor)
 };
