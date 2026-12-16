@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
-# Version = release tag. During the v1 build-up MINOR is the stage: 0.1.x = stage 1 ... 0.5.x = stage 5.
-# Bump this before tagging a release (the release workflow checks that the tag matches).
-project(ScaleSight VERSION 0.1.0)
+# Version = release tag (v1.0.0). Bump this before publishing a release: the release workflow
+# checks that the tag matches, and the in-plugin updater compares it with the latest release.
+project(ScaleSight VERSION 1.0.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

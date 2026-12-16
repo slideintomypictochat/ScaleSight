@@ -5,9 +5,8 @@
 
 namespace scalesight
 {
-    /** A release version: MAJOR.MINOR.PATCH, e.g. "0.2.0" or a GitHub tag "v0.2.0".
-        During the v1 build-up, MINOR is the stage number (0.1.x = stage 1, ... 0.5.x = stage 5);
-        1.0.0 is the finished v1. */
+    /** A release version: MAJOR.MINOR.PATCH, e.g. "1.0.0" or a GitHub tag "v1.0.0".
+        (0.1.0 was stage 1 of the v1 build-up; 1.0.0 is the finished v1.) */
     struct Version
     {
         int major = 0, minor = 0, patch = 0;

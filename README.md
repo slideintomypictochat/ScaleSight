@@ -4,8 +4,8 @@ A MIDI note monitor plugin for FL Studio (VST3, Windows 64-bit). It shows what y
 real time: the keys you hold, the chord name, and which keys and scales fit what you've been playing.
 It makes no sound. It sits next to your synth in FL Studio's Patcher and listens to the same MIDI.
 
-> **Status: stage 1 of 5.** The plugin loads, receives MIDI, lists the notes you hold, and has the
-> MIDI pass-through switch and a built-in updater. The keyboard, chord name and scale finder come in the next stages.
+> **Status: v1.0.0, all five stages done.** Live keyboard, chord names, scale finder, scale highlight,
+> saved settings and a built-in updater.
 
 ## Quick install (no building)
 
@@ -18,8 +18,8 @@ It makes no sound. It sits next to your synth in FL Studio's Patcher and listens
 
 ### Updating
 
-The button at the bottom right of ScaleSight's window checks GitHub when the window first opens
-(once per FL session). When a new stage is out it says **Update to v…**. Click it, save your project,
+The button at the top right of ScaleSight's window checks GitHub when the window first opens
+(once per FL session). When a new version is out it says **Update to v…**. Click it, save your project,
 then click **Install now**: ScaleSight downloads the installer, checks it against its published SHA-256
 checksum, and starts it. The installer asks you to close FL Studio, because Windows can't replace a plugin
 that FL has loaded. Reopen your project afterwards and the new version is loaded with your settings.
@@ -29,12 +29,36 @@ that FL has loaded. Reopen your project afterwards and the new version is loaded
 | Path | What it is |
 |---|---|
 | `CMakeLists.txt` | The build recipe. Downloads JUCE 8 (the plugin framework) and Catch2 (tests) automatically. |
-| `core/` | The music-theory code (note names, and later chords and scales) in plain C++, with no JUCE. |
-| `Source/` | The plugin: `PluginProcessor` (audio side), `PluginEditor` (window), `NoteBridge.h` (lock-free hand-over between them), `Theme.h` (colours). |
-| `tests/` | Unit tests for `core/`. |
+| `core/` | The music theory in plain C++ with no JUCE: note names (`PitchClass`), `ChordDetector`, `ScaleLibrary`, `KeyFinder`, and `Version` (for the updater). |
+| `Source/` | The plugin: `PluginProcessor` (audio side), `NoteBridge.h` (lock-free hand-over to the UI), `Analysis` (runs the chord and scale detection), `PluginEditor` (window), `Updater`, `Theme.h` (colours). |
+| `Source/components/` | The parts of the window: `KeyboardView`, `ChordDisplay`, `ScaleFinderPanel`, `ControlBar`. |
+| `tests/` | Unit tests for `core/`: chords, scales, the key finder, note names, versions. |
 | `installer/ScaleSight.iss` | The Windows installer (Inno Setup). |
 | `release-notes/` | The text of each GitHub release, one file per version. |
 | `.github/workflows/build.yml` | Builds the plugin, runs the tests and builds the installer on GitHub; publishes releases (see below). |
+
+## Using ScaleSight
+
+- **Chord** (big, top left): the chord you're holding, e.g. `Am7`, `C/E` (inversions show the bass note
+  after a slash), `Dm7/C`, `C5`. A dash means no recognisable chord: a single note, a bare interval or a
+  cluster. The notes you hold are listed underneath. **SUSTAIN** lights up while the pedal is down;
+  notes held by the pedal still count.
+- **Fits what you played** (top right): the five keys/scales that best fit the last ~20 seconds of
+  playing, with a match %. Notes fade out of the history over time (half every 8 seconds), so it follows
+  you when you change key. **Reset** starts afresh. Scales that share the same notes (C Major, A Minor,
+  D Dorian...) are told apart by which note feels like home: chords you hold longest, bass notes, and
+  where you stop.
+- **Showing a scale on the keyboard**: click a row in the list (click it again to turn it off), or pick a
+  root and scale under **Scale**, or tick **Follow best match** to always show the top one. The scale's
+  notes are tinted green, its root has a dot, and any note you play outside it lights up **orange**
+  (inside it, blue).
+- **Keys**: 5, 6 or 7 octaves. Octaves are numbered as in FL Studio (middle C = C5). You can click the
+  keys; with pass-through on, clicked notes are sent on to your synth.
+- **MIDI pass-through**: copies incoming MIDI to ScaleSight's MIDI output. Leave it off in the Patcher
+  setup below; turn it on for the MIDI-ports setup.
+
+Note names use sharps or flats to suit the scale shown (Bb Major: flats; E Major: sharps).
+Everything you choose here, and the window size, is saved with your FL project.
 
 ---
 
@@ -108,26 +132,28 @@ Channel Rack channels:
 
 ## Publishing a new release
 
-1. Set the new version in `CMakeLists.txt` (`project(ScaleSight VERSION 0.2.0)`). During the v1 build-up
-   the middle number is the stage.
-2. Add `release-notes/v0.2.0.md`, saying what's new and what to test.
+1. Set the new version in `CMakeLists.txt`, e.g. `project(ScaleSight VERSION 1.1.0)`.
+2. Add `release-notes/v1.1.0.md`, saying what's new and what to test.
 3. Commit and push, then publish a release with a matching tag, either way:
-   - **On GitHub**: **Releases → Draft a new release → Choose a tag**, type `v0.2.0`, pick
+   - **On GitHub**: **Releases → Draft a new release → Choose a tag**, type `v1.1.0`, pick
      **Create new tag on publish**, set **Target** to the branch you pushed, and click **Publish release**.
      The title and text can stay empty: the workflow fills them in from `release-notes/`.
-   - **With git**: `git tag v0.2.0 && git push origin v0.2.0`.
+   - **With git**: `git tag v1.1.0 && git push origin v1.1.0`.
 
 The workflow builds everything (about 15 minutes), checks the tag matches the version, and attaches the
 installer, the VST3 zip and their `.sha256` files to the release. Plugins already installed will offer the update.
 
 ## Good to know
 
-- **Settings are saved in your FL project**: pass-through and window size (from stage 4: the chosen
-  scale too). Projects saved with the earlier web-interface version of ScaleSight open with default settings.
+- **Settings are saved in your FL project**: the scale shown, Follow best match, keyboard size,
+  pass-through and window size. Projects saved with the earlier web-interface version of ScaleSight open
+  with default settings.
 - **Network use**: the only connection ScaleSight makes is to GitHub (api.github.com and github.com),
   to check for and download updates. It sends nothing about you or your projects.
-- **Real-time safe**: the audio side never locks, allocates or talks to the window. The window
-  reads note data from lock-free atomics on a 30 Hz timer.
+- **Real-time safe**: the audio side never locks, allocates or talks to the window. It reads MIDI bytes
+  directly, writes held notes into lock-free atomics, and takes clicked keys from a lock-free queue.
+  The chord and scale analysis runs on the UI thread on a 30 Hz timer, so the scale history keeps
+  building while the window is closed.
 - **Note names** follow FL Studio's numbering: middle C (MIDI note 60) is **C5**.
 - **Info for controller scripts**: ScaleSight publishes four read-only, non-automatable parameters
   (Key, Mode, Chord root, Chord type) for a future FL Studio / Launchkey script.

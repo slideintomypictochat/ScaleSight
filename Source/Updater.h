@@ -38,7 +38,7 @@ public:
     {
         State state = State::idle;
         juce::String latestVersion;    // e.g. "0.2.0"
-        juce::String releaseName;      // e.g. "ScaleSight 0.2.0 - Stage 2: live keyboard"
+        juce::String releaseName;      // e.g. "ScaleSight 1.0.0"
         juce::String releasePageUrl;   // GitHub page with release notes
         juce::String message;          // error text when failed
         float progress = 0.0f;         // download progress, 0..1

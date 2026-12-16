@@ -184,24 +184,33 @@ void ScaleSightProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     // It only grows if a single block carries more than maxMidiBytesPerBlock of MIDI.
     outMidi.clear();
 
-    // 1. incoming MIDI
+    // 1. incoming MIDI, read straight from the raw bytes (building a juce::MidiMessage could
+    //    allocate for long SysEx messages, which isn't allowed on the audio thread)
     for (const auto meta : midi)
     {
-        const auto m = meta.getMessage();
+        if (meta.numBytes >= 3)
+        {
+            const int status = meta.data[0] & 0xf0;
+            const int data1  = meta.data[1] & 0x7f;
+            const int data2  = meta.data[2] & 0x7f;
 
-        if (m.isNoteOn())
-            handleNoteOn (m.getNoteNumber());
-        else if (m.isNoteOff())
-            handleNoteOff (m.getNoteNumber());
-        else if (m.isSustainPedalOn())
-            handleSustain (true);
-        else if (m.isSustainPedalOff() || m.isResetAllControllers())
-            handleSustain (false);
-        else if (m.isAllNotesOff() || m.isAllSoundOff())
-            handleAllNotesOff();
+            if (status == 0x90 && data2 > 0)
+                handleNoteOn (data1);
+            else if (status == 0x80 || status == 0x90)        // note-on with velocity 0 = note-off
+                handleNoteOff (data1);
+            else if (status == 0xb0)
+            {
+                if (data1 == 64)                               // sustain pedal
+                    handleSustain (data2 >= 64);
+                else if (data1 == 121)                         // reset all controllers
+                    handleSustain (false);
+                else if (data1 == 120 || data1 == 123)         // all sound off / all notes off
+                    handleAllNotesOff();
+            }
+        }
 
         if (passMidi)
-            outMidi.addEvent (m, meta.samplePosition);
+            outMidi.addEvent (meta.data, meta.numBytes, meta.samplePosition);
     }
 
     // 2. notes clicked on ScaleSight's own keyboard
@@ -216,9 +225,11 @@ void ScaleSightProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         else      handleNoteOff (note);
 
         if (passMidi)
-            outMidi.addEvent (isOn ? juce::MidiMessage::noteOn (1, note, (juce::uint8) 100)
-                                   : juce::MidiMessage::noteOff (1, note),
-                              0);
+        {
+            const juce::uint8 bytes[3] { (juce::uint8) (isOn ? 0x90 : 0x80), (juce::uint8) note,
+                                         (juce::uint8) (isOn ? 100 : 0) };   // MIDI channel 1
+            outMidi.addEvent (bytes, 3, 0);
+        }
     };
     for (int i = 0; i < scope.blockSize1; ++i) handleClick (scope.startIndex1 + i);
     for (int i = 0; i < scope.blockSize2; ++i) handleClick (scope.startIndex2 + i);
