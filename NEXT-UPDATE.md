@@ -26,7 +26,7 @@ badges or glows (all tried in mockups and dropped: "too AI-made").
 - **"Fits what you played" list is cut off** at the bottom (5th row) at the default window size.
 - **Legend text is cut off** ("Lead...") when the window is narrow.
 
-## Suggested extras (not agreed yet)
+## Extras (agreed; mockup shown, waiting for OK on the mockup)
 
 - Scale degrees (1-7 / I-VII) as key labels.
 - Chord history strip (last 8 chords, click to revisit).
