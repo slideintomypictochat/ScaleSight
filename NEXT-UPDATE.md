@@ -1,14 +1,32 @@
 # Next update (v1.2.0): to-do list
 
 Collected from testing feedback. Nothing here is built or released until Malachi says so.
+Design first: mockups are shown and approved before anything is built into the plugin.
 
 ## To add
 
-_(nothing yet)_
+- **New look, PSP/XMB style** (Sony XrossMediaBar, closer to the PSP): wave background, clean white
+  type, while keeping the slim plugin layout. Mockups first.
+- **Keyboard redraw, Scaler 2 style**: flat, clean keys with note names along the bottom.
+- **Colour settings**: strength sliders for the scale (green) and suggestion (yellow) highlights,
+  and a way to change the colours themselves.
+- **Keys: 1 to 7 octaves** (currently 1, 5, 6, 7).
+- **Option: hide suggestions when you let go.** Yellow/purple notes only while a chord or note is
+  held, instead of staying until the next chord.
+- QoL ideas (to agree on): see "Suggested" below.
 
 ## To fix
 
-_(nothing yet)_
+- **Too many colours at once.** Green should stand out more, yellow should be fainter, so they don't
+  blend together.
+- **Yellow floods the keyboard when the chord is outside the scale.** Bm7/A over Bb Natural Minor lit
+  almost every key yellow. Limit suggestions to the strongest few.
+- **"Fits what you played" list is cut off** at the bottom (5th row) at the default window size.
+- **Legend text is cut off** ("Lead...") when the window is narrow.
+
+## Suggested (not agreed yet)
+
+_(see the design mockups)_
 
 ## Done (waiting for release)
 
