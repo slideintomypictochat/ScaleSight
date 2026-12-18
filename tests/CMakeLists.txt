@@ -9,6 +9,7 @@ add_executable(ScaleSightTests
     ChordDetectorTests.cpp
     KeyFinderTests.cpp
     PitchClassTests.cpp
+    SuggestionsTests.cpp
     VersionTests.cpp)
 
 target_link_libraries(ScaleSightTests PRIVATE scalesight_core Catch2::Catch2WithMain)

@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 #include "Theme.h"
 #include "scalesight/PitchClass.h"
+#include "scalesight/Suggestions.h"
 
 namespace
 {
@@ -52,6 +53,13 @@ ScaleSightEditor::ScaleSightEditor (ScaleSightProcessor& p)
 
     keyboardState.addListener (this);
 
+    allNamesButton.setTooltip ("Show the name of every key, not just the ones you play.");
+    allNamesButton.setColour (juce::ToggleButton::textColourId, Theme::text);
+    allNamesButton.setColour (juce::ToggleButton::tickColourId, Theme::accent);
+    addAndMakeVisible (allNamesButton);
+    allNamesAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        proc.params, ScaleSightProcessor::allNamesId, allNamesButton);
+
     updateButton.onClick = [this] { updateButtonClicked(); };
     addAndMakeVisible (updateButton);
     proc.updater->addChangeListener (this);
@@ -102,12 +110,20 @@ void ScaleSightEditor::handleNoteOff (juce::MidiKeyboardState*, int, int note, f
 void ScaleSightEditor::syncKeyboard()
 {
     // Make the keyboard show: notes sounding (from the audio side) + keys held with the mouse.
+    // In the 1-octave view, notes from every octave land on that octave (C5..B5).
     const auto& held = proc.analysis.result().held;
+    const bool folded = proc.keyboardOctaves() == 1;
     const juce::ScopedValueSetter<bool> svs (syncing, true);
+
+    std::array<bool, 12> heldPc {};
+    for (int n = 0; n < 128; ++n)
+        if (held[(size_t) n])
+            heldPc[(size_t) (n % 12)] = true;
 
     for (int n = 0; n < 128; ++n)
     {
-        const bool want = held[(size_t) n] || clickedNotes[(size_t) n];
+        const bool sounding = folded ? (n >= 60 && n <= 71 && heldPc[(size_t) (n % 12)]) : held[(size_t) n];
+        const bool want = sounding || clickedNotes[(size_t) n];
         if (want != keyboardState.isNoteOn (1, n))
         {
             if (want) keyboardState.noteOn (1, n, 1.0f);
@@ -132,8 +148,32 @@ void ScaleSightEditor::refreshAnalysis()
 
     keyboard.setOctaves (proc.keyboardOctaves());
     keyboard.setSpelling (spelling);
-    keyboard.setScale (shown ? scalesight::scaleNotes (shown->root, shown->type) : scalesight::PitchClassSet(),
-                       shown ? shown->root : -1);
+    const auto scaleSet = shown ? scalesight::scaleNotes (shown->root, shown->type) : scalesight::PitchClassSet();
+    keyboard.setScale (scaleSet, shown ? shown->root : -1);
+    keyboard.setShowAllNames (proc.params.getRawParameterValue (ScaleSightProcessor::allNamesId)->load() >= 0.5f);
+
+    // Out-of-scale notes worth trying, from the last chord played (it stays after you let go).
+    juce::String hint, colourText, approachText;
+    if (r.lastChord)
+    {
+        const auto s = scalesight::suggestFor (*r.lastChord, scaleSet);
+        keyboard.setSuggestions (s.colour, s.approach);
+
+        const juce::String target (r.lastChord->name (spelling));
+        if (! s.colour.isEmpty())
+            colourText = shown ? "Outside the scale, works over " + target : "Adds colour to " + target;
+        if (s.approachChord)
+        {
+            const juce::String lead (s.approachChord->name (spelling));
+            approachText = "Leads into " + target + " (" + lead + ")";
+            hint = "Lead-in: " + lead + juce::String (juce::CharPointer_UTF8 (" \xe2\x86\x92 ")) + target;   // arrow
+        }
+    }
+    else
+    {
+        keyboard.setSuggestions ({}, {});
+    }
+    setLegend (colourText, approachText);
     controls.setFollowing (following);
     finder.setShownScale (shown ? shown->root : -1, shown ? shown->type : scalesight::ScaleType::major);
 
@@ -145,13 +185,24 @@ void ScaleSightEditor::refreshAnalysis()
 
     chordDisplay.setContent (r.chord ? juce::String (r.chord->name (spelling)) : juce::String(),
                              names.joinIntoString ("  "), r.sustain,
-                             shown ? juce::String (scalesight::scaleName (shown->root, shown->type)) : juce::String());
+                             shown ? juce::String (scalesight::scaleName (shown->root, shown->type)) : juce::String(),
+                             hint);
 
     if (r.serial != lastSerial)
     {
         lastSerial = r.serial;
         finder.setMatches (r.matches);
     }
+}
+
+void ScaleSightEditor::setLegend (const juce::String& colourText, const juce::String& approachText)
+{
+    if (colourText == legendColour && approachText == legendApproach)
+        return;
+
+    legendColour = colourText;
+    legendApproach = approachText;
+    repaint (legendArea);
 }
 
 void ScaleSightEditor::refreshMidiLight()
@@ -277,6 +328,36 @@ void ScaleSightEditor::paint (juce::Graphics& g)
 
     g.setColour (Theme::outline);
     g.drawHorizontalLine (headerHeight, 0.0f, (float) getWidth());
+
+    // legend under the keyboard: what each key colour means
+    auto legend = legendArea;
+    g.setFont (Theme::smallFont());
+
+    auto item = [&] (juce::Colour colour, const juce::String& text, bool bar)
+    {
+        if (text.isEmpty() || legend.getWidth() < 40)
+            return;
+
+        const int textWidth = juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), text);
+        auto swatchArea = legend.removeFromLeft (14);
+        const auto swatch = bar ? swatchArea.withSizeKeepingCentre (12, 5).toFloat()
+                                : swatchArea.withSizeKeepingCentre (12, 12).toFloat();
+        g.setColour (colour);
+        g.fillRoundedRectangle (swatch, 2.0f);
+        legend.removeFromLeft (5);
+        g.setColour (Theme::textDim);
+        g.drawText (text, legend.removeFromLeft (textWidth + 2), juce::Justification::centredLeft, true);
+        legend.removeFromLeft (16);
+    };
+
+    const bool hasScale = proc.currentScale().has_value();
+    if (hasScale)
+        item (Theme::whiteKey.interpolatedWith (Theme::scaleTint, 0.6f), "In the scale", false);
+    item (Theme::accent, "Playing", false);
+    if (hasScale)
+        item (Theme::outOfScale, "Playing, outside the scale", false);
+    item (Theme::colourNote, legendColour, false);
+    item (Theme::approach, legendApproach, true);
 }
 
 void ScaleSightEditor::resized()
@@ -290,9 +371,13 @@ void ScaleSightEditor::resized()
     area.removeFromTop (14);
 
     // keyboard: about 35% of the height, at least 110 px
-    auto keyboardArea = area.removeFromBottom (juce::jmax (110, (int) (getHeight() * 0.34f)));
+    auto keyboardArea = area.removeFromBottom (juce::jmax (130, (int) (getHeight() * 0.38f)));
     area.removeFromBottom (14);
-    keyboard.setBounds (keyboardArea.withTrimmedBottom (16));
+
+    auto legendRow = keyboardArea.removeFromBottom (30).withTrimmedTop (6).withTrimmedBottom (2);
+    allNamesButton.setBounds (legendRow.removeFromRight (140));
+    legendArea = legendRow;
+    keyboard.setBounds (keyboardArea);
 
     auto controlArea = area.removeFromBottom (36);
     area.removeFromBottom (12);

@@ -55,7 +55,9 @@ public:
     static constexpr const char* scaleRootId     = "scaleRoot";      // 0 = none, 1..12 = C..B
     static constexpr const char* scaleTypeId     = "scaleType";      // index into the scale list
     static constexpr const char* followBestId    = "followBest";     // highlight the best match
-    static constexpr const char* keyboardRangeId = "keyboardRange";  // 0/1/2 = 5/6/7 octaves
+    static constexpr const char* keyboardSizeId  = "keyboardSize";   // 0/1/2/3 = 1/5/6/7 octaves
+    static constexpr const char* allNamesId      = "allNoteNames";   // name every key, not just held ones
+    static constexpr const char* legacyKeyboardRangeId = "keyboardRange";   // v1.0.0: 0/1/2 = 5/6/7 octaves
 
     //==== Shared with the window (UI thread only, except `notes`) ==============
     NoteBridge notes;
@@ -79,7 +81,7 @@ public:
     /** Sharps or flats for note and chord names right now. */
     scalesight::Spelling currentSpelling() const;
 
-    /** Number of octaves shown on the keyboard (5, 6 or 7). */
+    /** Number of octaves shown on the keyboard (1, 5, 6 or 7). */
     int keyboardOctaves() const;
 
     /** Window size, saved with the project. UI thread only. */

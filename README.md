@@ -4,8 +4,8 @@ A MIDI note monitor plugin for FL Studio (VST3, Windows 64-bit). It shows what y
 real time: the keys you hold, the chord name, and which keys and scales fit what you've been playing.
 It makes no sound. It sits next to your synth in FL Studio's Patcher and listens to the same MIDI.
 
-> **Status: v1.0.0, all five stages done.** Live keyboard, chord names, scale finder, scale highlight,
-> saved settings and a built-in updater.
+> **Status: v1.1.0.** Live keyboard, chord names, scale finder, scale highlight, suggested notes outside the
+> scale (yellow) and lead-in notes from the circle of fifths (purple), saved settings and a built-in updater.
 
 ## Quick install (no building)
 
@@ -29,7 +29,7 @@ that FL has loaded. Reopen your project afterwards and the new version is loaded
 | Path | What it is |
 |---|---|
 | `CMakeLists.txt` | The build recipe. Downloads JUCE 8 (the plugin framework) and Catch2 (tests) automatically. |
-| `core/` | The music theory in plain C++ with no JUCE: note names (`PitchClass`), `ChordDetector`, `ScaleLibrary`, `KeyFinder`, and `Version` (for the updater). |
+| `core/` | The music theory in plain C++ with no JUCE: note names (`PitchClass`), `ChordDetector`, `ScaleLibrary`, `KeyFinder`, `Suggestions` (yellow and purple notes), and `Version` (for the updater). |
 | `Source/` | The plugin: `PluginProcessor` (audio side), `NoteBridge.h` (lock-free hand-over to the UI), `Analysis` (runs the chord and scale detection), `PluginEditor` (window), `Updater`, `Theme.h` (colours). |
 | `Source/components/` | The parts of the window: `KeyboardView`, `ChordDisplay`, `ScaleFinderPanel`, `ControlBar`. |
 | `tests/` | Unit tests for `core/`: chords, scales, the key finder, note names, versions. |
@@ -52,13 +52,21 @@ that FL has loaded. Reopen your project afterwards and the new version is loaded
   root and scale under **Scale**, or tick **Follow best match** to always show the top one. The scale's
   notes are tinted green, its root has a dot, and any note you play outside it lights up **orange**
   (inside it, blue).
-- **Keys**: 5, 6 or 7 octaves. Octaves are numbered as in FL Studio (middle C = C5). You can click the
+- **Yellow keys**: after you play a chord, notes outside the scale shown that still sound good over it
+  (e.g. F# and G# over Am in C major). They stay until the next chord. With no scale shown, yellow marks
+  the chord's colour notes (9ths, 11ths, 13ths).
+- **Purple bar on a key**: a note from the chord's secondary dominant, the 7th chord one step round the
+  circle of fifths (e.g. G# from E7 before Am). Play it just before the chord to lead into it. The chord
+  panel names it: *Lead-in: E7 → Am*.
+- **All note names** (under the keyboard): names every key, not just the ones you play.
+- **Keys**: 1, 5, 6 or 7 octaves. With 1 octave, notes from every octave land on that octave. Octaves are numbered as in FL Studio (middle C = C5). You can click the
   keys; with pass-through on, clicked notes are sent on to your synth.
 - **MIDI pass-through**: copies incoming MIDI to ScaleSight's MIDI output. Leave it off in the Patcher
   setup below; turn it on for the MIDI-ports setup.
 
 Note names use sharps or flats to suit the scale shown (Bb Major: flats; E Major: sharps).
 Everything you choose here, and the window size, is saved with your FL project.
+A legend under the keyboard explains the colours.
 
 ---
 

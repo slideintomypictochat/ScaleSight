@@ -8,11 +8,11 @@ class ChordDisplay : public juce::Component
 public:
     /** chordName empty = no recognisable chord (shows "—"). */
     void setContent (const juce::String& chordName, const juce::String& noteNames, bool sustain,
-                     const juce::String& scaleName);
+                     const juce::String& scaleName, const juce::String& hint);
 
     void paint (juce::Graphics&) override;
 
 private:
-    juce::String chord, notes, scale;
+    juce::String chord, notes, scale, hintText;
     bool sustainDown = false;
 };

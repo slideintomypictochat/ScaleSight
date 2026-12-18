@@ -22,6 +22,7 @@ public:
         std::vector<int> heldNotes;                // the same, as a sorted list
         bool sustain = false;
         std::optional<scalesight::Chord> chord;    // nothing when no recognisable chord
+        std::optional<scalesight::Chord> lastChord;   // the most recent chord, kept after it's released
         std::vector<scalesight::ScaleMatch> matches;   // best first, up to 5
         std::uint32_t serial = 0;                  // bumped whenever anything above changes
     };

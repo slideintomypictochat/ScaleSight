@@ -37,11 +37,11 @@ ControlBar::ControlBar (juce::AudioProcessorValueTreeState& params)
 
     fillFromChoice (rootBox,  params.getParameter (P::scaleRootId));
     fillFromChoice (typeBox,  params.getParameter (P::scaleTypeId));
-    fillFromChoice (rangeBox, params.getParameter (P::keyboardRangeId));
+    fillFromChoice (rangeBox, params.getParameter (P::keyboardSizeId));
 
     rootBox.setTooltip ("The root of the scale to show on the keyboard. \"None\" shows no scale.");
     typeBox.setTooltip ("The scale to show on the keyboard.");
-    rangeBox.setTooltip ("How many octaves the keyboard shows.");
+    rangeBox.setTooltip ("How many octaves the keyboard shows. With 1 octave, notes from every octave land on it.");
     followButton.setTooltip ("Always show the best-matching scale from the list on the right.");
     passThroughButton.setTooltip ("Copy incoming MIDI to ScaleSight's MIDI output, so it can be chained "
                                   "to a synth via FL's MIDI ports. Leave off when using Patcher.");
@@ -57,7 +57,7 @@ ControlBar::ControlBar (juce::AudioProcessorValueTreeState& params)
 
     rootAttachment        = std::make_unique<Attachment::ComboBoxAttachment> (params, P::scaleRootId, rootBox);
     typeAttachment        = std::make_unique<Attachment::ComboBoxAttachment> (params, P::scaleTypeId, typeBox);
-    rangeAttachment       = std::make_unique<Attachment::ComboBoxAttachment> (params, P::keyboardRangeId, rangeBox);
+    rangeAttachment       = std::make_unique<Attachment::ComboBoxAttachment> (params, P::keyboardSizeId, rangeBox);
     followAttachment      = std::make_unique<Attachment::ButtonAttachment> (params, P::followBestId, followButton);
     passThroughAttachment = std::make_unique<Attachment::ButtonAttachment> (params, P::passThroughId, passThroughButton);
 }

@@ -5,6 +5,7 @@ add_library(scalesight_core STATIC
     src/KeyFinder.cpp
     src/PitchClass.cpp
     src/ScaleLibrary.cpp
+    src/Suggestions.cpp
     src/Version.cpp)
 
 target_include_directories(scalesight_core PUBLIC include)

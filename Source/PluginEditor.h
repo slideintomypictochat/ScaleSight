@@ -11,6 +11,7 @@
       middle:   [ chord name + held notes ]   [ scales that fit: top 5 ]
       controls: Scale [root] [scale] [x] Follow best match     Keys [6 octaves] [x] Pass-through
       bottom:   the keyboard
+      legend:   what the key colours mean                              [x] All note names
 
     Everything is refreshed from the processor's analysis on a 30 Hz timer. The window never
     talks to the audio thread directly except through Processor::addUiNote (a lock-free queue).
@@ -32,6 +33,7 @@ private:
     void syncKeyboard();
     void refreshAnalysis();
     void refreshMidiLight();
+    void setLegend (const juce::String& colourText, const juce::String& approachText);
 
     // clicks on the on-screen keyboard
     void handleNoteOn (juce::MidiKeyboardState*, int channel, int note, float velocity) override;
@@ -51,6 +53,11 @@ private:
     juce::MidiKeyboardState keyboardState;   // what the keyboard draws: held notes + clicked keys
     KeyboardView keyboard { keyboardState };
     juce::TextButton updateButton;
+    juce::ToggleButton allNamesButton { "All note names" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> allNamesAttachment;
+
+    juce::Rectangle<int> legendArea;
+    juce::String legendColour, legendApproach;   // "" = that legend entry is hidden
     juce::TooltipWindow tooltips { this, 400 };
 
     std::bitset<128> clickedNotes;   // keys held down with the mouse

@@ -49,6 +49,25 @@ void KeyboardView::setScale (scalesight::PitchClassSet notes, int root)
     repaint();
 }
 
+void KeyboardView::setSuggestions (scalesight::PitchClassSet colour, scalesight::PitchClassSet approach)
+{
+    if (colour == colourNotes && approach == approachNotes)
+        return;
+
+    colourNotes = colour;
+    approachNotes = approach;
+    repaint();
+}
+
+void KeyboardView::setShowAllNames (bool show)
+{
+    if (show != showAllNames)
+    {
+        showAllNames = show;
+        repaint();
+    }
+}
+
 void KeyboardView::setSpelling (scalesight::Spelling s)
 {
     if (s != spelling)
@@ -60,11 +79,12 @@ void KeyboardView::setSpelling (scalesight::Spelling s)
 
 void KeyboardView::setOctaves (int octaves)
 {
-    octaves = juce::jlimit (5, 7, octaves);
+    octaves = octaves <= 1 ? 1 : juce::jlimit (5, 7, octaves);
 
-    // 5: C3..C8  (61 keys)   6: C2..C8 (73)   7: C1..C8 (85), with FL's middle C = C5.
-    const int newLowest = 60 - 12 * (octaves == 5 ? 2 : octaves == 6 ? 3 : 4);
-    const int newHighest = newLowest + 12 * octaves;
+    // 1: C5..B5 (12 keys)
+    // 5: C3..C8 (61 keys)   6: C2..C8 (73)   7: C1..C8 (85), with FL's middle C = C5.
+    const int newLowest = octaves == 1 ? 60 : 60 - 12 * (octaves == 5 ? 2 : octaves == 6 ? 3 : 4);
+    const int newHighest = octaves == 1 ? 71 : newLowest + 12 * octaves;
 
     if (newLowest == lowest && newHighest == highest)
         return;
@@ -99,6 +119,10 @@ juce::Colour KeyboardView::fillFor (int note, bool isDown, bool isBlack) const
         return (hasScale && ! inScale) ? Theme::outOfScale : Theme::accent;
 
     const auto base = isBlack ? Theme::blackKey : Theme::whiteKey;
+
+    if (! inScale && colourNotes.contains (pc))
+        return base.interpolatedWith (Theme::colourNote, isBlack ? 0.85f : 0.75f);
+
     if (! inScale)
         return base;
 
@@ -109,27 +133,47 @@ juce::Colour KeyboardView::fillFor (int note, bool isDown, bool isBlack) const
 void KeyboardView::drawLabel (juce::Graphics& g, juce::Rectangle<float> keyArea, int note,
                               bool isBlack, bool isDown) const
 {
-    const bool isRoot = ! scale.isEmpty() && (note % 12) == scaleRoot;
-    if (! isDown && ! isRoot)
+    const int pc = note % 12;
+    const bool isRoot = ! scale.isEmpty() && pc == scaleRoot;
+    if (! isDown && ! isRoot && ! showAllNames)
         return;
 
     const float w = keyArea.getWidth();
-    const float fontHeight = juce::jlimit (8.0f, 15.0f, w * (isBlack ? 0.62f : 0.5f));
+    const float fontHeight = juce::jlimit (8.0f, 18.0f, w * (isBlack ? 0.62f : 0.5f));
     auto labelArea = keyArea.removeFromBottom (fontHeight * 1.7f).reduced (1.0f, 2.0f);
 
-    if (! isDown)
+    // dark text on light keys (white, or tinted yellow/green); white text on dark keys
+    const bool lightKey = isDown ? ! isBlack : (! isBlack || colourNotes.contains (pc));
+    const auto ink = lightKey ? Theme::background : juce::Colours::white;
+
+    if (! isDown && isRoot)
     {
-        // the scale's root, when not held: a small dot
+        // the scale's root: a small dot (above the name when names are shown)
         const float d = juce::jlimit (4.0f, 8.0f, w * 0.3f);
+        auto dotArea = showAllNames ? labelArea.translated (0.0f, -fontHeight * 1.2f) : labelArea;
         g.setColour (isBlack ? juce::Colours::white.withAlpha (0.85f) : Theme::background.withAlpha (0.65f));
-        g.fillEllipse (juce::Rectangle<float> (d, d).withCentre (labelArea.getCentre()));
-        return;
+        g.fillEllipse (juce::Rectangle<float> (d, d).withCentre (dotArea.getCentre()));
+        if (! showAllNames)
+            return;
     }
 
+    // On a C, show the octave too ("C5"), as the plain keyboard does.
+    const auto text = pc == 0 ? juce::String (scalesight::noteName (note, spelling, getOctaveForMiddleC()))
+                              : juce::String (scalesight::pitchClassName (note, spelling));
+
     g.setFont (Theme::boldFont (fontHeight));
-    g.setColour (isBlack ? juce::Colours::white : Theme::background);
-    g.drawFittedText (juce::String (scalesight::pitchClassName (note, spelling)), labelArea.toNearestInt(),
-                      juce::Justification::centredBottom, 1, 0.7f);
+    g.setColour (isDown || isRoot ? ink : ink.withAlpha (0.6f));
+    g.drawFittedText (text, labelArea.toNearestInt(), juce::Justification::centredBottom, 1, 0.6f);
+}
+
+void KeyboardView::drawApproachBar (juce::Graphics& g, juce::Rectangle<float> keyArea, int note) const
+{
+    if (! approachNotes.contains (note % 12))
+        return;
+
+    const float h = juce::jlimit (5.0f, 9.0f, keyArea.getHeight() * 0.06f);
+    g.setColour (Theme::approach);
+    g.fillRoundedRectangle (keyArea.reduced (keyArea.getWidth() * 0.12f, 0.0f).withHeight (h).translated (0.0f, 2.0f), 2.0f);
 }
 
 void KeyboardView::drawWhiteNote (int note, juce::Graphics& g, juce::Rectangle<float> area,
@@ -141,8 +185,8 @@ void KeyboardView::drawWhiteNote (int note, juce::Graphics& g, juce::Rectangle<f
     g.setColour (lineColour);
     g.fillRect (area.withWidth (1.0f).withX (area.getRight() - 1.0f));
 
-    // octave label on every C (when the C isn't showing a held-note name)
-    if (note % 12 == 0 && ! isDown)
+    // octave label on every C (when the C isn't showing a held-note name, or all names)
+    if (note % 12 == 0 && ! isDown && ! showAllNames)
     {
         const float fontHeight = juce::jlimit (8.0f, 12.0f, area.getWidth() * 0.45f);
         g.setColour (textColour);
@@ -152,6 +196,7 @@ void KeyboardView::drawWhiteNote (int note, juce::Graphics& g, juce::Rectangle<f
         g.drawFittedText (getWhiteNoteText (note), textArea.toNearestInt(), juce::Justification::centredBottom, 1, 0.7f);
     }
 
+    drawApproachBar (g, area, note);
     drawLabel (g, area, note, false, isDown);
 }
 
@@ -168,6 +213,7 @@ void KeyboardView::drawBlackNote (int note, juce::Graphics& g, juce::Rectangle<f
         g.fillRect (area.reduced (area.getWidth() * 0.18f, 0.0f).withTrimmedBottom (area.getHeight() * 0.15f));
     }
 
+    drawApproachBar (g, area, note);
     drawLabel (g, area, note, true, isDown);
 }
 

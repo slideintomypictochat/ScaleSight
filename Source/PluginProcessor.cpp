@@ -70,7 +70,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout ScaleSightProcessor::createL
     layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { followBestId, 1 },
                                                             "Follow best match", false,
                                                             juce::AudioParameterBoolAttributes().withAutomatable (false)));
-    layout.add (makeSetting (keyboardRangeId, "Keyboard size", { "5 octaves", "6 octaves", "7 octaves" }, 1));
+    layout.add (makeSetting (keyboardSizeId, "Keyboard size", { "1 octave", "5 octaves", "6 octaves", "7 octaves" }, 2));
+    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { allNamesId, 1 },
+                                                            "Show all note names", false,
+                                                            juce::AudioParameterBoolAttributes().withAutomatable (false)));
 
     // For controller scripts (e.g. a Launchkey screen). Read-only information.
     layout.add (makeInfoParam ("key",       "Key",        24));   // 0 none, 1-12 major-type C..B, 13-24 minor-type C..B
@@ -288,7 +291,8 @@ scalesight::Spelling ScaleSightProcessor::currentSpelling() const
 
 int ScaleSightProcessor::keyboardOctaves() const
 {
-    return 5 + juce::jlimit (0, 2, choiceIndex (params, keyboardRangeId));
+    static constexpr int sizes[] { 1, 5, 6, 7 };
+    return sizes[juce::jlimit (0, 3, choiceIndex (params, keyboardSizeId))];
 }
 
 void ScaleSightProcessor::publishInfo()
@@ -339,7 +343,16 @@ void ScaleSightProcessor::setStateInformation (const void* data, int size)
 
     editorWidth  = state.getProperty ("width",  editorWidth);
     editorHeight = state.getProperty ("height", editorHeight);
+
+    // v1.0.0 saved the keyboard size as "keyboardRange" (0/1/2 = 5/6/7 octaves).
+    // The new list adds "1 octave" in front, so the old index moves up by one.
+    const auto legacy = state.getChildWithProperty ("id", legacyKeyboardRangeId);
+    const bool hasNew = state.getChildWithProperty ("id", keyboardSizeId).isValid();
+
     params.replaceState (state);
+
+    if (legacy.isValid() && ! hasNew)
+        setParam (params, keyboardSizeId, (float) (1 + juce::jlimit (0, 2, (int) legacy.getProperty ("value", 1))));
 }
 
 juce::AudioProcessorEditor* ScaleSightProcessor::createEditor()

@@ -14,6 +14,8 @@ namespace Theme
     inline const juce::Colour outOfScale { 0xffff7a59 };   // held notes outside the shown scale
     inline const juce::Colour scaleTint  { 0xff3ccf91 };   // keys in the shown scale
     inline const juce::Colour sustain    { 0xffffc857 };
+    inline const juce::Colour colourNote { 0xfff5c518 };   // outside the scale, but sounds good over the last chord
+    inline const juce::Colour approach   { 0xffb48cff };   // leads into the last chord (its secondary dominant)
 
     // keyboard
     inline const juce::Colour whiteKey   { 0xffd5dbe4 };

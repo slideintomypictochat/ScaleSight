@@ -61,6 +61,8 @@ void Analysis::update (const NoteBridge& bridge, double seconds)
             current.heldNotes = std::move (list);
             current.sustain = sustain;
             current.chord = chord;
+            if (chord)
+                current.lastChord = chord;
             changed = true;
         }
     }
@@ -129,5 +131,6 @@ void Analysis::resetHistory()
     keyFinder.reset();
     pendingResolution = -1;
     current.matches.clear();
+    current.lastChord.reset();
     ++current.serial;
 }

@@ -2,11 +2,12 @@
 #include "../Theme.h"
 
 void ChordDisplay::setContent (const juce::String& chordName, const juce::String& noteNames, bool sustain,
-                               const juce::String& scaleName)
+                               const juce::String& scaleName, const juce::String& hint)
 {
-    if (chordName == chord && noteNames == notes && sustain == sustainDown && scaleName == scale)
+    if (chordName == chord && noteNames == notes && sustain == sustainDown && scaleName == scale && hint == hintText)
         return;
 
+    hintText = hint;
     chord = chordName;
     notes = noteNames;
     sustainDown = sustain;
@@ -48,8 +49,12 @@ void ChordDisplay::paint (juce::Graphics& g)
 
     g.setFont (Theme::smallFont());
     g.setColour (Theme::textDim);
+    juce::StringArray bottom;
     if (scale.isNotEmpty())
-        g.drawText ("Showing: " + scale, scaleRow, juce::Justification::centred);
+        bottom.add ("Showing: " + scale);
+    if (hintText.isNotEmpty())
+        bottom.add (hintText);
+    g.drawText (bottom.joinIntoString ("     "), scaleRow, juce::Justification::centred, true);
 
     // the chord name, as large as fits
     const bool none = chord.isEmpty();
