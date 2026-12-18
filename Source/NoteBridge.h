@@ -9,6 +9,7 @@
     Everything here is a plain atomic: no locks, no allocation, safe to call from processBlock.
 
       held[n]          true while MIDI note n sounds (key down, or released while the sustain pedal is down)
+      velocity[n]      how hard note n was last played (1..127)
       noteOnCount[pc]  counts every note-on per pitch class (C..B). It only ever goes up, so the
                        window can see notes that started and ended between two of its frames
                        by comparing with the count it saw last time.
@@ -21,15 +22,17 @@ struct NoteBridge
     static_assert (std::atomic<std::uint32_t>::is_always_lock_free);
 
     std::array<std::atomic<bool>, 128> held {};
+    std::array<std::atomic<std::uint8_t>, 128> velocity {};
     std::array<std::atomic<std::uint32_t>, 12> noteOnCount {};
     std::atomic<bool> sustain { false };
     std::atomic<std::uint32_t> version { 0 };
 
-    void noteOn (int note) noexcept
+    void noteOn (int note, int vel = 100) noexcept
     {
         if (note < 0 || note > 127)
             return;
 
+        velocity[(size_t) note].store ((std::uint8_t) (vel < 1 ? 1 : vel > 127 ? 127 : vel), std::memory_order_relaxed);
         held[(size_t) note].store (true, std::memory_order_relaxed);
         noteOnCount[(size_t) (note % 12)].fetch_add (1, std::memory_order_relaxed);
         version.fetch_add (1, std::memory_order_release);

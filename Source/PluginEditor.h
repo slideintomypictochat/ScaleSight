@@ -1,17 +1,25 @@
 #pragma once
 #include "PluginProcessor.h"
 #include "components/ChordDisplay.h"
+#include "components/ChordIdeas.h"
 #include "components/ControlBar.h"
 #include "components/KeyboardView.h"
+#include "components/RecentChords.h"
 #include "components/ScaleFinderPanel.h"
+#include "components/SettingsPanel.h"
 
 /*  ScaleSight's window.
 
-      header:   ScaleSight v1.0.0                       MIDI o   [Up to date]
-      middle:   [ chord name + held notes ]   [ scales that fit: top 5 ]
-      controls: Scale [root] [scale] [x] Follow best match     Keys [6 octaves] [x] Pass-through
+      header:   ScaleSight v1.2.0                MIDI o  [Freeze] [Settings] [Up to date]
+      middle:   [ chord name, notes, hint      ]   [ scales that fit: top 5 ]
+                [ chord ideas: C Dm Em F G ... ]
+      recent:   Recent: C  Am  F  G
+      controls: Scale [root] [scale] [x] Follow | Keys < [6 octaves] > | Size --o-- | [x] Snap [x] MIDI thru
       bottom:   the keyboard
-      legend:   what the key colours mean                              [x] All note names
+      legend:   what the key colours mean
+
+    Compact mode shows only the header and the keyboard. The Settings panel slides over the
+    right side. Everything sits in one `content` component, scaled by the window zoom.
 
     Everything is refreshed from the processor's analysis on a 30 Hz timer. The window never
     talks to the audio thread directly except through Processor::addUiNote (a lock-free queue).
@@ -25,15 +33,40 @@ public:
     explicit ScaleSightEditor (ScaleSightProcessor&);
     ~ScaleSightEditor() override;
 
-    void paint (juce::Graphics&) override;
     void resized() override;
 
 private:
+    /** Holds everything, so the whole window can be zoomed with one transform. */
+    struct Content : juce::Component
+    {
+        std::function<void (juce::Graphics&)> onPaint;
+        std::function<void()> onResize;
+        void paint (juce::Graphics& g) override   { if (onPaint) onPaint (g); }
+        void resized() override                   { if (onResize) onResize(); }
+    };
+
     void timerCallback() override;
     void syncKeyboard();
     void refreshAnalysis();
     void refreshMidiLight();
+    void refreshFreezeButton();
     void setLegend (const juce::String& colourText, const juce::String& approachText);
+
+    void paintContent (juce::Graphics&);
+    void layoutContent();
+
+    // window size: the keyboard height and zoom decide the height
+    int fixedHeight() const;
+    int minWidth() const;
+    void applyWindowSize();
+
+    // which keys the keyboard shows (1..7 octaves, moved by the octave arrows)
+    juce::Range<int> keyRange() const;
+    void shiftOctave (int delta);
+
+    void playChord (const std::vector<int>& pitchClasses);
+    void toggleFreeze();
+    void toggleSettings();
 
     // clicks on the on-screen keyboard
     void handleNoteOn (juce::MidiKeyboardState*, int channel, int note, float velocity) override;
@@ -47,21 +80,39 @@ private:
     ScaleSightProcessor& proc;
     juce::LookAndFeel_V4 lookAndFeel;
 
+    Content content;
     ChordDisplay chordDisplay;
+    ChordIdeas chordIdeas;
     ScaleFinderPanel finder;
+    RecentChords recentChords;
     ControlBar controls;
     juce::MidiKeyboardState keyboardState;   // what the keyboard draws: held notes + clicked keys
     KeyboardView keyboard { keyboardState };
-    juce::TextButton updateButton;
-    juce::ToggleButton allNamesButton { "All note names" };
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> allNamesAttachment;
+    juce::TextButton updateButton, freezeButton { "Freeze" }, settingsButton { "Settings" };
+    SettingsPanel settings;
 
     juce::Rectangle<int> legendArea;
     juce::String legendColour, legendApproach;   // "" = that legend entry is hidden
-    juce::TooltipWindow tooltips { this, 400 };
+    juce::String compactChord;                   // chord name shown in the header in compact mode
+    juce::TooltipWindow tooltips { this, 500 };
 
     std::bitset<128> clickedNotes;   // keys held down with the mouse
     bool syncing = false;            // true while copying held notes into keyboardState
+
+    // what the suggestions follow
+    std::optional<scalesight::Chord> frozenChord;     // Freeze
+    int viewedRecent = -1;                            // a chord clicked in the Recent strip
+    std::optional<scalesight::Chord> lastChordSeen;   // a new chord clears viewedRecent
+
+    // chord-idea audition
+    std::vector<int> auditionNotes;
+    int auditionId = 0;
+
+    // window size
+    float zoom = 1.0f;
+    bool compact = false;
+    int appliedKeyHeight = -1;
+    bool adjustingSize = false;
 
     std::uint32_t lastSerial = ~0u;
     std::uint32_t lastNoteOnTotal = 0;

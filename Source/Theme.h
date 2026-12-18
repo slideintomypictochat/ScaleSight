@@ -17,10 +17,12 @@ namespace Theme
     inline const juce::Colour colourNote { 0xfff5c518 };   // outside the scale, but sounds good over the last chord
     inline const juce::Colour approach   { 0xffb48cff };   // leads into the last chord (its secondary dominant)
 
-    // keyboard
-    inline const juce::Colour whiteKey   { 0xffd5dbe4 };
-    inline const juce::Colour blackKey   { 0xff1a212d };
-    inline const juce::Colour keyLine    { 0xff7d8796 };
+    // keyboard (plain grey, Scaler-style)
+    inline const juce::Colour whiteKey   { 0xffd6d6d6 };
+    inline const juce::Colour blackKey   { 0xff3b3b3b };
+    inline const juce::Colour blackKeyEdge { 0xff1e1e1e };
+    inline const juce::Colour keyGap     { 0xff262626 };
+    inline const juce::Colour keyLabel   { 0xff8c8c8c };
 
     inline juce::Font titleFont()  { return juce::Font (juce::FontOptions (22.0f, juce::Font::bold)); }
     inline juce::Font bodyFont()   { return juce::Font (juce::FontOptions (15.0f)); }

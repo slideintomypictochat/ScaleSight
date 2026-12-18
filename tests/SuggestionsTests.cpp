@@ -105,3 +105,20 @@ TEST_CASE ("never suggests a note that's in the scale")
                 }
         }
 }
+
+TEST_CASE ("limited to the strongest few")
+{
+    // G7 in C major: b9, #9, b13 come first; #11 is dropped.
+    auto s = suggestFor (chordOf ({ 55, 59, 62, 65 }), cMajor, 3);
+    CHECK (s.colour == pcs ({ Ab, Bb, Eb }));
+
+    // Bm7/A over Bb natural minor (the 1.1 screenshot): at most 3 instead of most of the keyboard.
+    const auto bbMinor = scaleNotes (Bb, ScaleType::naturalMinor);
+    s = suggestFor (chordOf ({ 57, 59, 62, 66 }), bbMinor, 3);
+    CHECK (s.colour.size() == 3);
+    CHECK (suggestFor (chordOf ({ 57, 59, 62, 66 }), bbMinor).colour.size() > 3);
+
+    // Chord tones outside the scale come first: D major in C major -> F# first.
+    s = suggestFor (chordOf ({ 62, 66, 69 }), cMajor, 1);
+    CHECK (s.colour == pcs ({ Gb }));
+}

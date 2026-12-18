@@ -29,6 +29,8 @@ namespace scalesight
         std::optional<Chord> approachChord;   // the secondary dominant, e.g. E7; set when `approach` isn't empty
     };
 
-    /** `scale` empty = no scale shown. */
-    Suggestions suggestFor (const Chord&, PitchClassSet scale);
+    /** `scale` empty = no scale shown.
+        `maxColourNotes` keeps only the strongest few colour notes (chord tones first, then the
+        most useful tensions); 0 = no limit. */
+    Suggestions suggestFor (const Chord&, PitchClassSet scale, int maxColourNotes = 0);
 }

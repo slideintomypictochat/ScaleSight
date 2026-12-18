@@ -62,7 +62,17 @@ void Analysis::update (const NoteBridge& bridge, double seconds)
             current.sustain = sustain;
             current.chord = chord;
             if (chord)
+            {
                 current.lastChord = chord;
+
+                auto& recent = current.recentChords;
+                if (recent.empty() || recent.back() != *chord)
+                {
+                    recent.push_back (*chord);
+                    if ((int) recent.size() > numRecentChords)
+                        recent.erase (recent.begin());
+                }
+            }
             changed = true;
         }
     }
@@ -132,5 +142,6 @@ void Analysis::resetHistory()
     pendingResolution = -1;
     current.matches.clear();
     current.lastChord.reset();
+    current.recentChords.clear();
     ++current.serial;
 }

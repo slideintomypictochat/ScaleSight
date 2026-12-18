@@ -2,6 +2,7 @@
 # No JUCE here, so the unit tests build in seconds and run anywhere.
 add_library(scalesight_core STATIC
     src/ChordDetector.cpp
+    src/Harmony.cpp
     src/KeyFinder.cpp
     src/PitchClass.cpp
     src/ScaleLibrary.cpp

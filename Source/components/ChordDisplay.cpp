@@ -2,11 +2,14 @@
 #include "../Theme.h"
 
 void ChordDisplay::setContent (const juce::String& chordName, const juce::String& noteNames, bool sustain,
-                               const juce::String& scaleName, const juce::String& hint)
+                               const juce::String& scaleName, const juce::String& hint, bool dimmed, bool frozen)
 {
-    if (chordName == chord && noteNames == notes && sustain == sustainDown && scaleName == scale && hint == hintText)
+    if (chordName == chord && noteNames == notes && sustain == sustainDown && scaleName == scale && hint == hintText
+         && dimmed == dim && frozen == isFrozen)
         return;
 
+    dim = dimmed;
+    isFrozen = frozen;
     hintText = hint;
     chord = chordName;
     notes = noteNames;
@@ -22,7 +25,7 @@ void ChordDisplay::paint (juce::Graphics& g)
     g.setColour (Theme::panel);
     g.fillRoundedRectangle (area, 10.0f);
 
-    auto inner = area.reduced (18.0f, 12.0f);
+    auto inner = area.withTrimmedBottom ((float) reserve).reduced (18.0f, 12.0f);
 
     // top row: label + sustain badge
     auto top = inner.removeFromTop (20.0f);
@@ -30,18 +33,23 @@ void ChordDisplay::paint (juce::Graphics& g)
     g.setFont (Theme::smallFont());
     g.drawText ("CHORD", top, juce::Justification::centredLeft);
 
-    if (sustainDown)
+    auto badge = [&] (const juce::String& text, juce::Colour c)
     {
-        auto badge = top.removeFromRight (72.0f);
-        g.setColour (Theme::sustain.withAlpha (0.18f));
-        g.fillRoundedRectangle (badge, 9.0f);
-        g.setColour (Theme::sustain);
-        g.drawText ("SUSTAIN", badge, juce::Justification::centred);
-    }
+        auto r = top.removeFromRight (72.0f);
+        top.removeFromRight (6.0f);
+        g.setColour (c.withAlpha (0.18f));
+        g.fillRoundedRectangle (r, 9.0f);
+        g.setColour (c);
+        g.drawText (text, r, juce::Justification::centred);
+    };
+    if (sustainDown)
+        badge ("SUSTAIN", Theme::sustain);
+    if (isFrozen)
+        badge ("FROZEN", Theme::accent);
 
     // bottom rows: notes, then the shown scale
-    auto scaleRow = inner.removeFromBottom (20.0f);
-    auto notesRow = inner.removeFromBottom (24.0f);
+    auto scaleRow = inner.removeFromBottom (18.0f);
+    auto notesRow = inner.removeFromBottom (22.0f);
 
     g.setFont (Theme::bodyFont());
     g.setColour (notes.isEmpty() ? Theme::textDim : Theme::text);
@@ -54,12 +62,13 @@ void ChordDisplay::paint (juce::Graphics& g)
         bottom.add ("Showing: " + scale);
     if (hintText.isNotEmpty())
         bottom.add (hintText);
-    g.drawText (bottom.joinIntoString ("     "), scaleRow, juce::Justification::centred, true);
+    g.drawText (bottom.joinIntoString (juce::String (juce::CharPointer_UTF8 ("  \xc2\xb7  "))), scaleRow,
+                juce::Justification::centred, true);
 
     // the chord name, as large as fits
     const bool none = chord.isEmpty();
     const auto text = none ? juce::String (juce::CharPointer_UTF8 ("\xe2\x80\x94")) : chord;   // em dash
-    float size = juce::jmin (inner.getHeight() * 0.8f, 96.0f);
+    float size = juce::jmin (inner.getHeight() * 0.85f, 96.0f);
     auto font = Theme::boldFont (size);
     while (size > 20.0f && juce::GlyphArrangement::getStringWidth (font, text) > inner.getWidth())
     {
@@ -68,6 +77,6 @@ void ChordDisplay::paint (juce::Graphics& g)
     }
 
     g.setFont (font);
-    g.setColour (none ? Theme::textDim.withAlpha (0.6f) : Theme::text);
+    g.setColour (none ? Theme::textDim.withAlpha (0.6f) : (dim ? Theme::text.withAlpha (0.4f) : Theme::text));
     g.drawText (text, inner, juce::Justification::centred);
 }

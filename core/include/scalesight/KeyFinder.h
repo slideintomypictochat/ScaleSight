@@ -55,6 +55,9 @@ namespace scalesight
         double weight (int pitchClass) const noexcept    { return weights[(size_t) wrapPitchClass (pitchClass)]; }
         double halfLife() const noexcept                 { return halfLifeSeconds; }
 
+        /** How fast old notes fade (the "detection memory"). Ignored if not positive. */
+        void setHalfLife (double seconds) noexcept       { if (seconds > 0.0) halfLifeSeconds = seconds; }
+
     private:
         double halfLifeSeconds;
         std::array<double, 12> weights {};

@@ -16,6 +16,8 @@ namespace
                 ++n;
         return n;
     }
+
+    const char* degreeNames[] { "", "1st (root)", "2nd", "3rd", "4th", "5th", "6th", "7th" };
 }
 
 KeyboardView::KeyboardView (juce::MidiKeyboardState& keyboardState)
@@ -28,29 +30,47 @@ KeyboardView::KeyboardView (juce::MidiKeyboardState& keyboardState)
     setVelocity (0.8f, false);
     setBlackNoteLengthProportion (0.62f);
 
-    setColour (whiteNoteColourId, Theme::whiteKey);
+    // The background shows through the gaps between keys.
+    setColour (whiteNoteColourId, Theme::keyGap);
     setColour (blackNoteColourId, Theme::blackKey);
-    setColour (keySeparatorLineColourId, Theme::keyLine);
-    setColour (textLabelColourId, juce::Colour (0xff5b6574));
+    setColour (keySeparatorLineColourId, Theme::keyGap);
+    setColour (textLabelColourId, Theme::keyLabel);
     setColour (shadowColourId, juce::Colours::transparentBlack);
     setColour (upDownButtonBackgroundColourId, Theme::panel);
     setColour (upDownButtonArrowColourId, Theme::textDim);
 
-    setOctaves (6);
+    setRange (36, 96);
 }
 
-void KeyboardView::setScale (scalesight::PitchClassSet notes, int root)
+void KeyboardView::setLook (const Look& l)
 {
-    if (notes == scale && root == scaleRoot)
+    if (l != look)
+    {
+        look = l;
+        repaint();
+    }
+}
+
+void KeyboardView::setScale (scalesight::PitchClassSet notes, int root, const std::array<int, 12>& newDegrees,
+                             const juce::String& name)
+{
+    const int newRoot = notes.isEmpty() ? -1 : root;
+    if (notes == scale && newRoot == scaleRoot && newDegrees == degrees && name == scaleName)
         return;
 
     scale = notes;
-    scaleRoot = notes.isEmpty() ? -1 : root;
+    scaleRoot = newRoot;
+    degrees = newDegrees;
+    scaleName = name;
     repaint();
 }
 
-void KeyboardView::setSuggestions (scalesight::PitchClassSet colour, scalesight::PitchClassSet approach)
+void KeyboardView::setSuggestions (scalesight::PitchClassSet colour, scalesight::PitchClassSet approach,
+                                   const juce::String& targetChord, const juce::String& leadInChord)
 {
+    target = targetChord;
+    leadIn = leadInChord;
+
     if (colour == colourNotes && approach == approachNotes)
         return;
 
@@ -59,12 +79,13 @@ void KeyboardView::setSuggestions (scalesight::PitchClassSet colour, scalesight:
     repaint();
 }
 
-void KeyboardView::setShowAllNames (bool show)
+void KeyboardView::setVelocities (const std::array<std::uint8_t, 128>& v)
 {
-    if (show != showAllNames)
+    if (v != velocities)
     {
-        showAllNames = show;
-        repaint();
+        velocities = v;
+        if (look.velocityShading)
+            repaint();
     }
 }
 
@@ -77,22 +98,25 @@ void KeyboardView::setSpelling (scalesight::Spelling s)
     }
 }
 
-void KeyboardView::setOctaves (int octaves)
+void KeyboardView::setRange (int lowestNote, int highestNote)
 {
-    octaves = octaves <= 1 ? 1 : juce::jlimit (5, 7, octaves);
+    lowestNote = juce::jlimit (0, 127, lowestNote);
+    highestNote = juce::jlimit (lowestNote, 127, highestNote);
 
-    // 1: C5..B5 (12 keys)
-    // 5: C3..C8 (61 keys)   6: C2..C8 (73)   7: C1..C8 (85), with FL's middle C = C5.
-    const int newLowest = octaves == 1 ? 60 : 60 - 12 * (octaves == 5 ? 2 : octaves == 6 ? 3 : 4);
-    const int newHighest = octaves == 1 ? 71 : newLowest + 12 * octaves;
-
-    if (newLowest == lowest && newHighest == highest)
+    if (lowestNote == lowest && highestNote == highest)
         return;
 
-    lowest = newLowest;
-    highest = newHighest;
+    lowest = lowestNote;
+    highest = highestNote;
     setAvailableRange (lowest, highest);
     fitKeys();
+}
+
+void KeyboardView::setBlackKeyLength (float proportion)
+{
+    proportion = juce::jlimit (0.45f, 0.75f, proportion);
+    if (! juce::approximatelyEqual (proportion, getBlackNoteLengthProportion()))
+        setBlackNoteLengthProportion (proportion);
 }
 
 void KeyboardView::resized()
@@ -116,53 +140,75 @@ juce::Colour KeyboardView::fillFor (int note, bool isDown, bool isBlack) const
     const bool inScale = hasScale && scale.contains (pc);
 
     if (isDown)
-        return (hasScale && ! inScale) ? Theme::outOfScale : Theme::accent;
+    {
+        const auto c = (hasScale && ! inScale) ? look.outside : look.playing;
+        if (! look.velocityShading)
+            return c;
+
+        // soft notes darker, hard notes full colour
+        const float v = velocities[(size_t) note] > 0 ? (float) velocities[(size_t) note] / 127.0f : 0.8f;
+        return juce::Colour (0xff101010).interpolatedWith (c, 0.55f + 0.45f * v);
+    }
 
     const auto base = isBlack ? Theme::blackKey : Theme::whiteKey;
 
     if (! inScale && colourNotes.contains (pc))
-        return base.interpolatedWith (Theme::colourNote, isBlack ? 0.85f : 0.75f);
+        return base.interpolatedWith (look.suggestion, 0.06f + 0.5f * look.suggestStrength);
 
     if (! inScale)
         return base;
 
-    const float amount = (pc == scaleRoot) ? (isBlack ? 0.75f : 0.6f) : (isBlack ? 0.45f : 0.38f);
-    return base.interpolatedWith (Theme::scaleTint, amount);
+    float amount = 0.15f + 0.7f * look.scaleStrength + (pc == scaleRoot ? 0.12f : 0.0f);
+    return base.interpolatedWith (look.scale, juce::jlimit (0.0f, 1.0f, amount));
 }
 
 void KeyboardView::drawLabel (juce::Graphics& g, juce::Rectangle<float> keyArea, int note,
-                              bool isBlack, bool isDown) const
+                              bool isBlack, bool isDown, juce::Colour fill) const
 {
     const int pc = note % 12;
-    const bool isRoot = ! scale.isEmpty() && pc == scaleRoot;
-    if (! isDown && ! isRoot && ! showAllNames)
+    const bool tinted = fill != (isBlack ? Theme::blackKey : Theme::whiteKey);
+
+    juce::String text;
+    switch (look.labels)
+    {
+        case Labels::noteNames:
+            text = pc == 0 ? juce::String (scalesight::noteName (note, spelling, getOctaveForMiddleC()))
+                           : juce::String (scalesight::pitchClassName (note, spelling));
+            break;
+
+        case Labels::scaleDegrees:
+            if (isDown && degrees[(size_t) pc] == 0)
+                text = scalesight::pitchClassName (note, spelling);
+            else if (degrees[(size_t) pc] > 0)
+                text = juce::String (degrees[(size_t) pc]);
+            else if (pc == 0 && scale.isEmpty())
+                text = scalesight::noteName (note, spelling, getOctaveForMiddleC());
+            break;
+
+        case Labels::onlyC:
+            if (isDown)
+                text = scalesight::pitchClassName (note, spelling);
+            else if (pc == 0)
+                text = scalesight::noteName (note, spelling, getOctaveForMiddleC());
+            break;
+    }
+
+    if (text.isEmpty())
         return;
 
     const float w = keyArea.getWidth();
-    const float fontHeight = juce::jlimit (8.0f, 18.0f, w * (isBlack ? 0.62f : 0.5f));
-    auto labelArea = keyArea.removeFromBottom (fontHeight * 1.7f).reduced (1.0f, 2.0f);
+    const float fontHeight = juce::jlimit (7.0f, 14.0f, w * (isBlack ? 0.6f : 0.45f));
+    auto labelArea = keyArea.removeFromBottom (fontHeight * 1.6f).reduced (1.0f, 2.0f);
 
-    // dark text on light keys (white, or tinted yellow/green); white text on dark keys
-    const bool lightKey = isDown ? ! isBlack : (! isBlack || colourNotes.contains (pc));
-    const auto ink = lightKey ? Theme::background : juce::Colours::white;
+    juce::Colour ink = Theme::keyLabel;
+    if (isDown || tinted)
+        ink = fill.getPerceivedBrightness() > 0.55f ? juce::Colour (0xff1c1c1c) : juce::Colour (0xfff0f0f0);
+    else if (isBlack)
+        ink = Theme::keyLabel.brighter (0.15f);
 
-    if (! isDown && isRoot)
-    {
-        // the scale's root: a small dot (above the name when names are shown)
-        const float d = juce::jlimit (4.0f, 8.0f, w * 0.3f);
-        auto dotArea = showAllNames ? labelArea.translated (0.0f, -fontHeight * 1.2f) : labelArea;
-        g.setColour (isBlack ? juce::Colours::white.withAlpha (0.85f) : Theme::background.withAlpha (0.65f));
-        g.fillEllipse (juce::Rectangle<float> (d, d).withCentre (dotArea.getCentre()));
-        if (! showAllNames)
-            return;
-    }
-
-    // On a C, show the octave too ("C5"), as the plain keyboard does.
-    const auto text = pc == 0 ? juce::String (scalesight::noteName (note, spelling, getOctaveForMiddleC()))
-                              : juce::String (scalesight::pitchClassName (note, spelling));
-
-    g.setFont (Theme::boldFont (fontHeight));
-    g.setColour (isDown || isRoot ? ink : ink.withAlpha (0.6f));
+    g.setFont (isDown || (degrees[(size_t) pc] == 1 && look.labels == Labels::scaleDegrees)
+                   ? Theme::boldFont (fontHeight) : Theme::smallFont().withHeight (fontHeight));
+    g.setColour (ink);
     g.drawFittedText (text, labelArea.toNearestInt(), juce::Justification::centredBottom, 1, 0.6f);
 }
 
@@ -171,55 +217,66 @@ void KeyboardView::drawApproachBar (juce::Graphics& g, juce::Rectangle<float> ke
     if (! approachNotes.contains (note % 12))
         return;
 
-    const float h = juce::jlimit (5.0f, 9.0f, keyArea.getHeight() * 0.06f);
+    const float h = juce::jlimit (4.0f, 7.0f, keyArea.getHeight() * 0.04f);
     g.setColour (Theme::approach);
-    g.fillRoundedRectangle (keyArea.reduced (keyArea.getWidth() * 0.12f, 0.0f).withHeight (h).translated (0.0f, 2.0f), 2.0f);
+    g.fillRoundedRectangle (keyArea.reduced (keyArea.getWidth() * 0.18f, 0.0f).withHeight (h).translated (0.0f, 3.0f), 2.0f);
 }
 
 void KeyboardView::drawWhiteNote (int note, juce::Graphics& g, juce::Rectangle<float> area,
-                                  bool isDown, bool, juce::Colour lineColour, juce::Colour textColour)
+                                  bool isDown, bool, juce::Colour, juce::Colour)
 {
-    g.setColour (fillFor (note, isDown, false));
-    g.fillRect (area);
+    const auto fill = fillFor (note, isDown, false);
+    const float gap = juce::jlimit (1.0f, 2.0f, area.getWidth() * 0.06f);
+    auto key = area.withTrimmedRight (gap).withTrimmedBottom (1.0f);
 
-    g.setColour (lineColour);
-    g.fillRect (area.withWidth (1.0f).withX (area.getRight() - 1.0f));
+    g.setColour (fill);
+    g.fillRoundedRectangle (key.withTrimmedTop (-3.0f), 2.0f);   // square top, rounded bottom
 
-    // octave label on every C (when the C isn't showing a held-note name, or all names)
-    if (note % 12 == 0 && ! isDown && ! showAllNames)
-    {
-        const float fontHeight = juce::jlimit (8.0f, 12.0f, area.getWidth() * 0.45f);
-        g.setColour (textColour);
-        g.setFont (Theme::smallFont().withHeight (fontHeight));
-        const bool isRoot = ! scale.isEmpty() && scaleRoot == 0;
-        auto textArea = area.withTrimmedBottom (isRoot ? fontHeight * 1.7f : 2.0f).reduced (1.0f, 2.0f);
-        g.drawFittedText (getWhiteNoteText (note), textArea.toNearestInt(), juce::Justification::centredBottom, 1, 0.7f);
-    }
-
-    drawApproachBar (g, area, note);
-    drawLabel (g, area, note, false, isDown);
+    drawApproachBar (g, key, note);
+    drawLabel (g, key, note, false, isDown, fill);
 }
 
 void KeyboardView::drawBlackNote (int note, juce::Graphics& g, juce::Rectangle<float> area,
                                   bool isDown, bool, juce::Colour)
 {
-    g.setColour (fillFor (note, isDown, true));
-    g.fillRoundedRectangle (area.withTrimmedTop (-3.0f), 2.5f);
+    const auto fill = fillFor (note, isDown, true);
+    auto key = area.withTrimmedTop (-3.0f);
 
-    if (! isDown)
-    {
-        // a little shine, so black keys read as keys
-        g.setColour (juce::Colours::white.withAlpha (0.06f));
-        g.fillRect (area.reduced (area.getWidth() * 0.18f, 0.0f).withTrimmedBottom (area.getHeight() * 0.15f));
-    }
+    g.setColour (Theme::blackKeyEdge);
+    g.fillRoundedRectangle (key, 2.5f);
+    g.setColour (fill);
+    g.fillRoundedRectangle (key.reduced (1.0f), 2.0f);
 
     drawApproachBar (g, area, note);
-    drawLabel (g, area, note, true, isDown);
+    drawLabel (g, area, note, true, isDown, fill);
 }
 
-juce::String KeyboardView::getWhiteNoteText (int note)
+juce::String KeyboardView::getWhiteNoteText (int)
 {
-    if (note % 12 != 0)
+    return {};   // labels are drawn by drawLabel
+}
+
+juce::String KeyboardView::getTooltip()
+{
+    const auto note = getNoteAndVelocityAtPosition (getMouseXYRelative().toFloat()).note;
+    if (note < 0)
         return {};
-    return juce::String (scalesight::noteName (note, spelling, getOctaveForMiddleC()));
+
+    const int pc = note % 12;
+    juce::String text (scalesight::noteName (note, spelling, getOctaveForMiddleC()));
+
+    if (! scale.isEmpty())
+    {
+        if (scale.contains (pc))
+            text << ": " << degreeNames[juce::jlimit (0, 7, degrees[(size_t) pc])] << " of " << scaleName;
+        else
+            text << ": not in " << scaleName;
+    }
+
+    if (colourNotes.contains (pc) && target.isNotEmpty())
+        text << ". Sounds good over " << target;
+    if (approachNotes.contains (pc) && leadIn.isNotEmpty())
+        text << ". Part of " << leadIn << ", which leads into " << target;
+
+    return text;
 }

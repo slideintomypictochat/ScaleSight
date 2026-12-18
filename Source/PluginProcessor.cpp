@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "scalesight/Harmony.h"
 
 using scalesight::ScaleType;
 
@@ -41,16 +42,41 @@ namespace
         }
     }
 
+    std::unique_ptr<juce::AudioParameterInt> makeNumber (const char* id, const char* name, int lo, int hi, int def,
+                                                         const char* unit)
+    {
+        return std::make_unique<juce::AudioParameterInt> (juce::ParameterID { id, 1 }, name, lo, hi, def,
+                                                          juce::AudioParameterIntAttributes().withAutomatable (false)
+                                                                                             .withLabel (unit));
+    }
+
+    std::unique_ptr<juce::AudioParameterBool> makeToggle (const char* id, const char* name, bool def)
+    {
+        return std::make_unique<juce::AudioParameterBool> (juce::ParameterID { id, 1 }, name, def,
+                                                           juce::AudioParameterBoolAttributes().withAutomatable (false));
+    }
+
     constexpr int maxMidiBytesPerBlock = 8192;
+}
+
+std::array<juce::Colour, ScaleSightProcessor::numColours> ScaleSightProcessor::defaultColours()
+{
+    return { juce::Colour (0xff3ccf91),    // scale: green
+             juce::Colour (0xfff5c518),    // suggestions: yellow
+             juce::Colour (0xff4fb3ff),    // playing: blue
+             juce::Colour (0xffff7a59) };  // playing, outside the scale: orange
+}
+
+void ScaleSightProcessor::changeSetting (const char* id, float plainValue)
+{
+    setParam (params, id, plainValue);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout ScaleSightProcessor::createLayout()
 {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
 
-    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { passThroughId, 1 },
-                                                            "MIDI pass-through", false,
-                                                            juce::AudioParameterBoolAttributes().withAutomatable (false)));
+    layout.add (makeToggle (passThroughId, "MIDI pass-through", false));
 
     juce::StringArray roots { "None" };
     for (int pc = 0; pc < 12; ++pc)
@@ -67,13 +93,21 @@ juce::AudioProcessorValueTreeState::ParameterLayout ScaleSightProcessor::createL
 
     layout.add (makeSetting (scaleRootId, "Scale root", roots, 0));
     layout.add (makeSetting (scaleTypeId, "Scale", scales, 0));
-    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { followBestId, 1 },
-                                                            "Follow best match", false,
-                                                            juce::AudioParameterBoolAttributes().withAutomatable (false)));
-    layout.add (makeSetting (keyboardSizeId, "Keyboard size", { "1 octave", "5 octaves", "6 octaves", "7 octaves" }, 2));
-    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { allNamesId, 1 },
-                                                            "Show all note names", false,
-                                                            juce::AudioParameterBoolAttributes().withAutomatable (false)));
+    layout.add (makeToggle (followBestId, "Follow best match", false));
+    layout.add (makeSetting (octavesId, "Keyboard size", { "1 octave", "2 octaves", "3 octaves", "4 octaves",
+                                                           "5 octaves", "6 octaves", "7 octaves" }, 5));
+    layout.add (makeNumber (octaveShiftId, "Octave shift", -3, 3, 0, ""));
+    layout.add (makeNumber (keyHeightId, "Key height", 110, 300, 190, "px"));
+    layout.add (makeNumber (blackKeyLenId, "Black key length", 45, 75, 62, "%"));
+    layout.add (makeNumber (scaleStrengthId, "Scale strength", 0, 100, 75, "%"));
+    layout.add (makeNumber (suggestStrengthId, "Suggestion strength", 0, 100, 30, "%"));
+    layout.add (makeSetting (labelsId, "Key labels", { "Note names", "Scale degrees", "Only C" }, 0));
+    layout.add (makeToggle (velocityId, "Velocity shading", true));
+    layout.add (makeToggle (hideOnReleaseId, "Hide suggestions when you let go", true));
+    layout.add (makeNumber (memoryId, "Scale finder memory", 10, 60, 20, "s"));
+    layout.add (makeNumber (zoomId, "Window zoom", 75, 150, 100, "%"));
+    layout.add (makeToggle (compactId, "Compact mode", false));
+    layout.add (makeToggle (snapId, "Snap to scale", false));
 
     // For controller scripts (e.g. a Launchkey screen). Read-only information.
     layout.add (makeInfoParam ("key",       "Key",        24));   // 0 none, 1-12 major-type C..B, 13-24 minor-type C..B
@@ -88,6 +122,8 @@ ScaleSightProcessor::ScaleSightProcessor()
       params (*this, nullptr, "ScaleSight", createLayout())
 {
     passThrough = params.getRawParameterValue (passThroughId);
+    for (auto& ch : snappedTo)
+        ch.fill (-1);
     lastTickMs = juce::Time::getMillisecondCounterHiRes();
     startTimerHz (30);
 }
@@ -118,11 +154,11 @@ void ScaleSightProcessor::releaseResources()
 }
 
 //==============================================================================
-void ScaleSightProcessor::handleNoteOn (int note) noexcept
+void ScaleSightProcessor::handleNoteOn (int note, int velocity) noexcept
 {
     keyDown[(size_t) note] = true;
     sustained[(size_t) note] = false;
-    notes.noteOn (note);
+    notes.noteOn (note, velocity);
 }
 
 void ScaleSightProcessor::handleNoteOff (int note) noexcept
@@ -157,6 +193,10 @@ void ScaleSightProcessor::handleAllNotesOff() noexcept
 {
     keyDown.fill (false);
     sustained.fill (false);
+    for (auto& ch : snappedTo)
+        ch.fill (-1);
+    for (auto& ch : snappedCount)
+        ch.fill (0);
     sustainDown = false;
     notes.setSustain (false);
     notes.allNotesOff();
@@ -182,6 +222,7 @@ void ScaleSightProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         handleAllNotesOff();
 
     const bool passMidi = passThrough->load (std::memory_order_relaxed) >= 0.5f;
+    const auto snapScale = scalesight::PitchClassSet (passMidi ? snapMask.load (std::memory_order_relaxed) : std::uint16_t (0));
 
     // outMidi keeps its pre-allocated storage across blocks (clear() does not free it).
     // It only grows if a single block carries more than maxMidiBytesPerBlock of MIDI.
@@ -189,18 +230,73 @@ void ScaleSightProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
 
     // 1. incoming MIDI, read straight from the raw bytes (building a juce::MidiMessage could
     //    allocate for long SysEx messages, which isn't allowed on the audio thread)
+    //    With "Snap to scale" on, notes outside the scale are moved to the nearest scale note.
     for (const auto meta : midi)
     {
+        bool sent = false;
+
         if (meta.numBytes >= 3)
         {
-            const int status = meta.data[0] & 0xf0;
-            const int data1  = meta.data[1] & 0x7f;
-            const int data2  = meta.data[2] & 0x7f;
+            const int status  = meta.data[0] & 0xf0;
+            const int channel = meta.data[0] & 0x0f;
+            const int data1   = meta.data[1] & 0x7f;
+            const int data2   = meta.data[2] & 0x7f;
+
+            auto send = [&] (int note)
+            {
+                if (! passMidi)
+                    return;
+                const juce::uint8 bytes[3] { meta.data[0], (juce::uint8) note, meta.data[2] };
+                outMidi.addEvent (bytes, 3, meta.samplePosition);
+            };
 
             if (status == 0x90 && data2 > 0)
-                handleNoteOn (data1);
+            {
+                int note = data1;
+                auto& to = snappedTo[(size_t) channel];
+                auto& count = snappedCount[(size_t) channel];
+
+                if (to[(size_t) data1] >= 0)                   // played again without a note-off
+                {
+                    auto& c = count[(size_t) to[(size_t) data1]];
+                    if (c > 0) --c;
+                    to[(size_t) data1] = -1;
+                }
+
+                if (! snapScale.isEmpty())
+                {
+                    note = scalesight::snapToScale (data1, snapScale);
+                    to[(size_t) data1] = (std::int8_t) note;
+                    auto& c = count[(size_t) note];
+                    if (c < 255) ++c;
+                }
+
+                handleNoteOn (note, data2);
+                send (note);
+                sent = true;
+            }
             else if (status == 0x80 || status == 0x90)        // note-on with velocity 0 = note-off
-                handleNoteOff (data1);
+            {
+                int note = data1;
+                bool release = true;
+                auto& to = snappedTo[(size_t) channel];
+
+                if (to[(size_t) data1] >= 0)                   // this key was snapped: end the note it played
+                {
+                    note = to[(size_t) data1];
+                    to[(size_t) data1] = -1;
+                    auto& c = snappedCount[(size_t) channel][(size_t) note];
+                    if (c > 0) --c;
+                    release = (c == 0);                        // another key still plays that note
+                }
+
+                if (release)
+                {
+                    handleNoteOff (note);
+                    send (note);
+                }
+                sent = true;
+            }
             else if (status == 0xb0)
             {
                 if (data1 == 64)                               // sustain pedal
@@ -212,7 +308,7 @@ void ScaleSightProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
             }
         }
 
-        if (passMidi)
+        if (passMidi && ! sent)
             outMidi.addEvent (meta.data, meta.numBytes, meta.samplePosition);
     }
 
@@ -224,7 +320,7 @@ void ScaleSightProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         const int note = packed & 0x7f;
         const bool isOn = (packed & 0x80) != 0;
 
-        if (isOn) handleNoteOn (note);
+        if (isOn) handleNoteOn (note, 100);
         else      handleNoteOff (note);
 
         if (passMidi)
@@ -248,8 +344,16 @@ void ScaleSightProcessor::timerCallback()
     const double seconds = (now - lastTickMs) * 0.001;
     lastTickMs = now;
 
+    analysis.setMemorySeconds (setting (memoryId));
     analysis.update (notes, seconds);
     publishInfo();
+
+    // Snap to scale works on the MIDI sent out, so only with pass-through on and a scale shown.
+    std::uint16_t mask = 0;
+    if (isOn (snapId) && isOn (passThroughId))
+        if (const auto scale = currentScale())
+            mask = scalesight::scaleNotes (scale->root, scale->type).mask();
+    snapMask.store (mask, std::memory_order_relaxed);
 }
 
 std::optional<ScaleSightProcessor::ScaleChoice> ScaleSightProcessor::currentScale() const
@@ -291,8 +395,7 @@ scalesight::Spelling ScaleSightProcessor::currentSpelling() const
 
 int ScaleSightProcessor::keyboardOctaves() const
 {
-    static constexpr int sizes[] { 1, 5, 6, 7 };
-    return sizes[juce::jlimit (0, 3, choiceIndex (params, keyboardSizeId))];
+    return 1 + juce::jlimit (0, 6, choiceIndex (params, octavesId));
 }
 
 void ScaleSightProcessor::publishInfo()
@@ -321,7 +424,12 @@ void ScaleSightProcessor::publishInfo()
 void ScaleSightProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
     auto state = params.copyState();
-    state.setProperty ("stateVersion", 2,            nullptr);
+    state.setProperty ("stateVersion", 3,            nullptr);
+
+    juce::StringArray colourText;
+    for (auto c : colours)
+        colourText.add (c.toString());
+    state.setProperty ("colours", colourText.joinIntoString (","), nullptr);
     state.setProperty ("width",        editorWidth,  nullptr);
     state.setProperty ("height",       editorHeight, nullptr);
 
@@ -344,15 +452,39 @@ void ScaleSightProcessor::setStateInformation (const void* data, int size)
     editorWidth  = state.getProperty ("width",  editorWidth);
     editorHeight = state.getProperty ("height", editorHeight);
 
-    // v1.0.0 saved the keyboard size as "keyboardRange" (0/1/2 = 5/6/7 octaves).
-    // The new list adds "1 octave" in front, so the old index moves up by one.
-    const auto legacy = state.getChildWithProperty ("id", legacyKeyboardRangeId);
-    const bool hasNew = state.getChildWithProperty ("id", keyboardSizeId).isValid();
+    colours = defaultColours();
+    const auto colourText = juce::StringArray::fromTokens (state.getProperty ("colours").toString(), ",", {});
+    for (int i = 0; i < juce::jmin ((int) numColours, colourText.size()); ++i)
+        colours[(size_t) i] = juce::Colour::fromString (colourText[i]);
+
+    // Older versions saved some settings under other names.
+    auto oldValue = [&] (const char* id) -> std::optional<int>
+    {
+        const auto child = state.getChildWithProperty ("id", id);
+        if (! child.isValid())
+            return std::nullopt;
+        return (int) child.getProperty ("value", 0);
+    };
+    const bool hasOctaves = state.getChildWithProperty ("id", octavesId).isValid();
+    const bool hasLabels  = state.getChildWithProperty ("id", labelsId).isValid();
+    const auto v110Size   = oldValue (legacyKeyboardSizeId);    // 0/1/2/3 = 1/5/6/7 octaves
+    const auto v100Range  = oldValue (legacyKeyboardRangeId);   // 0/1/2 = 5/6/7 octaves
+    const auto v110Names  = oldValue (legacyAllNamesId);
 
     params.replaceState (state);
 
-    if (legacy.isValid() && ! hasNew)
-        setParam (params, keyboardSizeId, (float) (1 + juce::jlimit (0, 2, (int) legacy.getProperty ("value", 1))));
+    if (! hasOctaves)
+    {
+        static constexpr int v110Octaves[] { 1, 5, 6, 7 };
+        if (v110Size)
+            setParam (params, octavesId, (float) (v110Octaves[juce::jlimit (0, 3, *v110Size)] - 1));
+        else if (v100Range)
+            setParam (params, octavesId, (float) (4 + juce::jlimit (0, 2, *v100Range)));
+    }
+
+    // v1.1.0 showed C's and held notes only, unless "All note names" was ticked.
+    if (! hasLabels && v110Names)
+        setParam (params, labelsId, *v110Names != 0 ? 0.0f : 2.0f);
 }
 
 juce::AudioProcessorEditor* ScaleSightProcessor::createEditor()
