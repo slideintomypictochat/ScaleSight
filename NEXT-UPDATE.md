@@ -11,6 +11,9 @@ Design first: mockups are shown and approved before anything is built into the p
   (#d6d6d6) with small dark gaps between them, dark grey black keys (#3b3b3b) with a darker outline,
   small grey labels along the bottom (C1 D E ...), slightly rounded bottom corners. Highlights colour
   the key itself. No badges, glows or 3D (tried in mockup v2: too busy).
+- **Key style: Frutiger Aero** (glossy gel keys: shiny highlight over the top third, soft sky-blue
+  reflection at the bottom, rounder corners, dark-teal surround). Plain labels, no badges.
+  Offered next to the flat Scaler style; which is the default is still to decide.
 - **Keys match the theme** (option, on by default): white keys, black keys, lines and labels
   lightly tinted to the theme (cream for PSP Gold, cool for XMB Blue...). Subtle.
 - **Key size settings**: key height and black-key length adjustable (keyboard height grows the window).
