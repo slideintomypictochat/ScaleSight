@@ -7,8 +7,10 @@ Design first: mockups are shown and approved before anything is built into the p
 
 - **New look, PSP/XMB style** (Sony XrossMediaBar, closer to the PSP): wave background, clean white
   type, while keeping the slim plugin layout. Mockups first.
-- **Keyboard redraw, Scaler 2 style**: flat white/black keys, plain text labels along the bottom,
-  highlights colour the key itself. No badges, glows or 3D (tried in mockup v2: too busy).
+- **Keyboard redraw, Scaler 2 style** (reference screenshot from Malachi): soft grey white keys
+  (#d6d6d6) with small dark gaps between them, dark grey black keys (#3b3b3b) with a darker outline,
+  small grey labels along the bottom (C1 D E ...), slightly rounded bottom corners. Highlights colour
+  the key itself. No badges, glows or 3D (tried in mockup v2: too busy).
 - **Keys match the theme** (option, on by default): white keys, black keys, lines and labels
   lightly tinted to the theme (cream for PSP Gold, cool for XMB Blue...). Subtle.
 - **Key size settings**: key height and black-key length adjustable (keyboard height grows the window).
