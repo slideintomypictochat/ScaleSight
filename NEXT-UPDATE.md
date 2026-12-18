@@ -9,6 +9,8 @@ Design first: mockups are shown and approved before anything is built into the p
   type, while keeping the slim plugin layout. Mockups first.
 - **Keyboard redraw, Scaler 2 style**: flat white/black keys, plain text labels along the bottom,
   highlights colour the key itself. No badges, glows or 3D (tried in mockup v2: too busy).
+- **Keys match the theme** (option, on by default): white keys, black keys, lines and labels
+  lightly tinted to the theme (cream for PSP Gold, cool for XMB Blue...). Subtle.
 - **Key size settings**: key height and black-key length adjustable (keyboard height grows the window).
 - **Colour settings**: strength sliders for the scale (green) and suggestion (yellow) highlights,
   and a way to change the colours themselves.
@@ -28,7 +30,20 @@ Design first: mockups are shown and approved before anything is built into the p
 
 ## Suggested (not agreed yet)
 
-_(see the design mockups)_
+- Settings page behind one cog button (colours, strengths, hide-on-release, theme).
+- At most 3 ranked yellow suggestions.
+- Scale degrees (1-7 / I-VII) as key labels.
+- Chord history strip (last 8 chords, click to revisit).
+- Octave shift arrows for 1-3 octave views.
+- Compact mode (keyboard only).
+- Theme presets saved per project.
+- Hover a key for its name and role.
+- Snap to scale: with MIDI thru, out-of-scale notes moved to the nearest scale note.
+- Chord ideas row: the scale's chords, likely next ones lit, click to hear.
+- Freeze button: keep the current chord and suggestions on screen.
+- Detection memory slider (about 10 s to 60 s).
+- Window zoom 75-150%.
+- Velocity shading on played keys.
 
 ## Done (waiting for release)
 
