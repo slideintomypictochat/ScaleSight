@@ -7,7 +7,9 @@ Design first: mockups are shown and approved before anything is built into the p
 
 - **New look, PSP/XMB style** (Sony XrossMediaBar, closer to the PSP): wave background, clean white
   type, while keeping the slim plugin layout. Mockups first.
-- **Keyboard redraw, Scaler 2 style**: flat, clean keys with note names along the bottom.
+- **Keyboard redraw, Scaler 2 style**: flat white/black keys, plain text labels along the bottom,
+  highlights colour the key itself. No badges, glows or 3D (tried in mockup v2: too busy).
+- **Key size settings**: key height and black-key length adjustable (keyboard height grows the window).
 - **Colour settings**: strength sliders for the scale (green) and suggestion (yellow) highlights,
   and a way to change the colours themselves.
 - **Keys: 1 to 7 octaves** (currently 1, 5, 6, 7).
