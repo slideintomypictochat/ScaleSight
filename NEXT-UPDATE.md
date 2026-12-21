@@ -32,3 +32,13 @@ Feedback after testing 1.2.0:
 - **Save as my default**: one button (in Settings) that makes the current settings (colours,
   size, layout, labels, MIDI thru...) what every new ScaleSight instance opens with.
   Saved projects keep their own settings. Include a "Reset to factory" option.
+- **"Follow the chord" scale mode**: a third choice next to Song scale / Follow best match. The green
+  keys switch to a scale that suits each chord as it's played (e.g. Bm9 -> B Dorian, Fm9 -> F Dorian),
+  for progressions that don't stay in one scale (example: Frontin' bridge, if the chords are
+  Bm9 Dm9 Fm9 Cm9 - not verified).
+- **Suggestions that plan the next chord (tension, then back home)** - proposal, waiting for OK:
+  - While on an in-scale chord, suggest a few out-of-scale notes that lead somewhere good next, each
+    with the chord it leads to and where it resolves. E.g. C major, on C: Ab (-> Fm, falls to G),
+    G# (-> E7, rises to A), Bb (-> C7, leads to F).
+  - Once you're on an out-of-scale chord, show the way back: the scale note each outside note
+    resolves to (a half step away) and the chord to return on (Fm -> C, E7 -> Am, C7 -> F).
