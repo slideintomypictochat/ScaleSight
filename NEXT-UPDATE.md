@@ -69,3 +69,13 @@ Feedback after testing 1.2.0:
     4. Moving key: a V -> I pair repeated a whole step lower (Senorita).
   - Idea from this: remember the "home" chord (the vamp you keep returning to), suggest the moves above
     as named next chords ("try Fmaj7, slides back to Em9"), and always show the way back home.
+  - **Approved (mockup v11 on the design page).** In the plugin, all of it works live from what you play:
+    - Top bar: chord, notes, "Home: Em9" (worked out from the chord you keep returning to;
+      clicking a Recent chord can make it home).
+    - "Next:" row of named moves under the top bar: grey = stays in the scale, yellow = tension
+      (e.g. "Fmaj7 - half step up, slides back down"), green with a house icon = home.
+    - Hover a move: its keys get a dashed outline; its out-of-scale notes tint yellow.
+    - On an outside chord the row becomes "Way back:"; played keys get purple "->E" tags showing
+      where each note goes, and the landing keys get a purple bar.
+    - "Follow the chord" toggle in the top bar.
+    - NOT in the plugin: the mockup's Song / Chords buttons (demo only).
