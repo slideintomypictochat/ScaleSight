@@ -42,3 +42,10 @@ Feedback after testing 1.2.0:
     G# (-> E7, rises to A), Bb (-> C7, leads to F).
   - Once you're on an out-of-scale chord, show the way back: the scale note each outside note
     resolves to (a half step away) and the chord to return on (Fm -> C, E7 -> Am, C7 -> F).
+  - Test case: Usher ft. Pharrell "Wifey" (from Malachi's video, chord names read from frames):
+    D7sus2, C(add2)/D, E7sus2, E9sus4, Fmaj7sus2, Gmaj7sus2, Amaj9, F#7sus2, Fmaj7sus2, then a
+    D9sus4 <-> E9sus4 vamp, ending Fmaj9#11(no3), Fmaj9. Home = G major notes (E9sus4/D9sus4 vamp).
+    Outside moves: F (Fmaj7, slides down a half step to E9sus4), A major / F#7 (bring in C# and G#),
+    and sus/maj7 shapes sliding by whole steps (F -> G -> A). ScaleSight should suggest F over the
+    E/D vamp (1.2 doesn't: it offers C# and D#), and show F -> E / F# -> F -> E as the way back.
+    "Follow the chord" should give F Lydian on the F chords (the song even plays the #11, B).
