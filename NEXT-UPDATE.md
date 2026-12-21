@@ -49,3 +49,23 @@ Feedback after testing 1.2.0:
     and sus/maj7 shapes sliding by whole steps (F -> G -> A). ScaleSight should suggest F over the
     E/D vamp (1.2 doesn't: it offers C# and D#), and show F -> E / F# -> F -> E as the way back.
     "Follow the chord" should give F Lydian on the F chords (the song even plays the #11, B).
+  - More test cases (chord names read from Malachi's videos, 1 frame/s; not checked against the records):
+    - Latrelle "My Life": Dm9/Dm7 vamp, Am7, Bbmaj7, Gm7, C7(b9), back to Dm9. Home D minor.
+      Only outside note: Db/C# in C7(b9), which rises a half step back to D (tension -> home).
+    - Toni Braxton "Hit the Freeway": Em9, A13sus, B9sus4, Fmaj7, Em9 ... G13sus. Home E Dorian.
+      Fmaj7 = the chord a half step above home, slides straight back down to Em9 (same trick as Wifey).
+    - Latrelle "Infatuated": Cmaj7(13), Em7, F#m7 vamp (C Lydian / G major notes), then Bm, Gmaj7/9,
+      Fmaj9(13), Bm7, Bbmaj7, Gmaj9#11, Fmaj13, Bm7, Cmaj9. Outside: F and Bb major 7ths, returning
+      to Bm7 / G.
+    - Justin Timberlake "Senorita" bridge: E13sus -> Amaj9, then the same move a whole step down:
+      D13sus -> Gmaj9. The key itself moves A major -> G major.
+    - N.E.R.D "Tape You" bridge: D9sus4, E9sus4, C9sus4, back to D9sus4. Same sus shape sliding a whole
+      step up and down around home.
+  - Patterns these songs share (what the suggestions should know about):
+    1. Half-step slide home: the maj7 chord a half step above home (Fmaj7 over E) slides back down.
+    2. b9 lead-in: a dominant 7(b9) a step below home (C7b9 -> Dm); the b9 rises to the root.
+    3. Planing: the same chord shape moved by a whole step (sus9: D-E-C, maj7: F-G-A), each chord
+       with its own scale (sus9 -> Mixolydian, m7/m9 -> Dorian, maj7/maj9 -> Lydian or Major).
+    4. Moving key: a V -> I pair repeated a whole step lower (Senorita).
+  - Idea from this: remember the "home" chord (the vamp you keep returning to), suggest the moves above
+    as named next chords ("try Fmaj7, slides back to Em9"), and always show the way back home.
