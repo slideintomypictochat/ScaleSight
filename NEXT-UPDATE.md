@@ -25,5 +25,7 @@ Feedback after testing 1.2.0:
 - **Notes being played should be easier to read**, while the window stays compact and not
   "in your face" next to other plugins. Mockup with 3 options shown (A: bold played notes with
   name tags and the scale as a thin line; B: big note strip above the keyboard; C: mini folded
-  octave). Waiting for a pick.
+  octave). **Picked: A** (closest to Scaler, which Malachi likes most). Played keys filled solid
+  with a white name tag; scale shown as a thin green line along the bottom of each key instead of
+  filling it; compact header with chord name + notes; about 760 x 190 by default.
 - **MIDI thru on by default** for new ScaleSight instances (saved projects keep their setting).
