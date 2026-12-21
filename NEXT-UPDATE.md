@@ -29,3 +29,6 @@ Feedback after testing 1.2.0:
   with a white name tag; scale shown as a thin green line along the bottom of each key instead of
   filling it; compact header with chord name + notes; about 760 x 190 by default.
 - **MIDI thru on by default** for new ScaleSight instances (saved projects keep their setting).
+- **Save as my default**: one button (in Settings) that makes the current settings (colours,
+  size, layout, labels, MIDI thru...) what every new ScaleSight instance opens with.
+  Saved projects keep their own settings. Include a "Reset to factory" option.
