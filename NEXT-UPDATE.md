@@ -20,4 +20,10 @@ Everything that was on the list:
 
 ## Next (v1.3.0) to-do
 
-_(nothing yet)_
+Feedback after testing 1.2.0:
+
+- **Notes being played should be easier to read**, while the window stays compact and not
+  "in your face" next to other plugins. Mockup with 3 options shown (A: bold played notes with
+  name tags and the scale as a thin line; B: big note strip above the keyboard; C: mini folded
+  octave). Waiting for a pick.
+- **MIDI thru on by default** for new ScaleSight instances (saved projects keep their setting).
