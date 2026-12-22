@@ -5,7 +5,7 @@
 class IconButton : public juce::Button
 {
 public:
-    enum class Icon { freeze, settings };
+    enum class Icon { freeze, settings, reset };
 
     IconButton (const juce::String& name, Icon i) : juce::Button (name), icon (i) {}
 
@@ -17,7 +17,19 @@ public:
         const auto r = getLocalBounds().toFloat().withSizeKeepingCentre (20.0f, 20.0f);
 
         juce::Path p;
-        if (icon == Icon::freeze)
+        if (icon == Icon::reset)   // a circular arrow
+        {
+            const auto ctr = r.getCentre();
+            p.addCentredArc (ctr.x, ctr.y, 7.5f, 7.5f, 0.0f, 0.6f, juce::MathConstants<float>::twoPi - 0.2f, true);
+            g.setColour (c);
+            g.strokePath (p, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            // arrow head at the start of the arc (top, a little right of centre)
+            const juce::Point<float> tip (ctr.x + std::sin (0.6f) * 7.5f, ctr.y - std::cos (0.6f) * 7.5f);
+            juce::Path head;
+            head.addTriangle (tip.x + 4.5f, tip.y - 0.5f, tip.x - 1.5f, tip.y - 4.5f, tip.x - 0.5f, tip.y + 3.5f);
+            g.fillPath (head);
+        }
+        else if (icon == Icon::freeze)
         {
             const auto ctr = r.getCentre();
             for (int i = 0; i < 3; ++i)

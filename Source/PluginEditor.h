@@ -112,6 +112,7 @@ private:
     MovesBar movesBar;
     ScaleModes modes;
     ChordBand chordBand;
+    IconButton resetIcon { "Reset", IconButton::Icon::reset };
     IconButton freezeIcon { "Freeze", IconButton::Icon::freeze }, settingsIcon { "Settings", IconButton::Icon::settings };
     juce::TextButton updateButton, freezeButton { "Freeze" }, settingsButton { "Settings" };
     juce::TextButton scaleButton, homeButton, followChordButton { "Follow chord" };

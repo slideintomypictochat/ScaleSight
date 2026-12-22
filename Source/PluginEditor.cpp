@@ -58,7 +58,7 @@ ScaleSightEditor::ScaleSightEditor (ScaleSightProcessor& p)
                                                             &controls, &keyboard, &updateButton, &freezeButton,
                                                             &settingsButton, &movesBar, &scaleButton, &homeButton,
                                                             &followChordButton, &modes, &chordBand, &freezeIcon,
-                                                            &settingsIcon })
+                                                            &settingsIcon, &resetIcon })
         content.addAndMakeVisible (c);
     content.addChildComponent (settings);
 
@@ -75,8 +75,13 @@ ScaleSightEditor::ScaleSightEditor (ScaleSightProcessor& p)
     {
         proc.analysis.resetHistory();
         viewedRecent = -1;
+        frozenChord.reset();
+        refreshFreezeButton();
         refreshAnalysis();
     };
+    resetIcon.setTooltip ("Reset: forget what you've played (the scale match, Home and the chords before), "
+                          "e.g. after messing around.");
+    resetIcon.onClick = [this] { finder.onReset(); };
 
     chordIdeas.onClick = [this] (const ChordIdeas::Idea& idea) { playChord (idea.notes); };
     recentChords.onClick = [this] (int index)
@@ -224,7 +229,7 @@ void ScaleSightEditor::resized()
 
 void ScaleSightEditor::layoutContent()
 {
-    for (auto* c : std::initializer_list<juce::Component*> { &modes, &chordBand, &freezeIcon, &settingsIcon })
+    for (auto* c : std::initializer_list<juce::Component*> { &modes, &chordBand, &freezeIcon, &settingsIcon, &resetIcon })
         c->setVisible (compact);
     for (auto* c : std::initializer_list<juce::Component*> { &freezeButton, &settingsButton, &homeButton, &followChordButton })
         c->setVisible (! compact);
@@ -237,6 +242,8 @@ void ScaleSightEditor::layoutContent()
         settingsIcon.setBounds (header.removeFromRight (28));
         header.removeFromRight (4);
         freezeIcon.setBounds (header.removeFromRight (28));
+        header.removeFromRight (4);
+        resetIcon.setBounds (header.removeFromRight (28));
 
         const auto st = proc.updater->getSnapshot().state;
         const bool showUpdate = st == Updater::State::updateAvailable || st == Updater::State::downloading
@@ -922,6 +929,8 @@ void ScaleSightEditor::showMatchesMenu (bool withAllKeys, juce::Rectangle<int> s
     }
     if (matches.empty())
         menu.addItem (1, "(play a few notes first)", false);
+    menu.addSeparator();
+    menu.addItem (3, "Reset: forget what I've played");
 
     if (withAllKeys)
     {
@@ -948,6 +957,11 @@ void ScaleSightEditor::showMatchesMenu (bool withAllKeys, juce::Rectangle<int> s
         if (safeThis == nullptr || result == 0)
             return;
         auto& p = safeThis->proc;
+        if (result == 3)
+        {
+            safeThis->finder.onReset();
+            return;
+        }
         if (result == 2)
             p.chooseScale (-1, scalesight::ScaleType::major);
         else if (result >= 100)
@@ -1135,7 +1149,7 @@ void ScaleSightEditor::paintContent (juce::Graphics& g)
         g.drawText (version, t, juce::Justification::centredLeft, false);
 
         // MIDI light, left of the icons
-        const auto dot = juce::Rectangle<float> ((float) freezeIcon.getX() - 16.0f, cy - 4.0f, 8.0f, 8.0f);
+        const auto dot = juce::Rectangle<float> ((float) resetIcon.getX() - 16.0f, cy - 4.0f, 8.0f, 8.0f);
         g.setColour (Theme::outline);
         g.fillEllipse (dot);
         g.setColour (proc.colours[P::playingColour].withAlpha (activity));

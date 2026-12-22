@@ -46,7 +46,8 @@ that FL has loaded. Reopen your project afterwards and the new version is loaded
   - **Chord box**: notes you hold and the chords before (left), the chord, scale and match % (middle;
     ⇅ swaps to the relative scale), and Home (right; click to pick it).
   - Then the **Next** row and a 2-octave keyboard. Scale keys are bright and labelled; the rest are
-    dimmed. The snowflake is Freeze, the cog is Settings. Untick *Compact mode* in Settings for the
+    dimmed. The circular arrow is **Reset** (forget what you've played, e.g. after messing around), the
+    snowflake is Freeze, the cog is Settings. Untick *Compact mode* in Settings for the
     full view below.
 - **Next** row: chords to try next. Grey ones stay in the scale, yellow ones leave it for tension
   (a half step above home that slides back down, a lead-in chord, the same shape a step down), green ⌂
