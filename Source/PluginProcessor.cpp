@@ -95,7 +95,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ScaleSightProcessor::createL
     layout.add (makeSetting (scaleTypeId, "Scale", scales, 0));
     layout.add (makeToggle (followBestId, "Follow best match", true));
     layout.add (makeSetting (octavesId, "Keyboard size", { "1 octave", "2 octaves", "3 octaves", "4 octaves",
-                                                           "5 octaves", "6 octaves", "7 octaves" }, 5));
+                                                           "5 octaves", "6 octaves", "7 octaves" }, 3));
     layout.add (makeNumber (octaveShiftId, "Octave shift", -3, 3, 0, ""));
     layout.add (makeNumber (keyHeightId, "Key height", 110, 300, 150, "px"));
     layout.add (makeNumber (blackKeyLenId, "Black key length", 45, 75, 62, "%"));

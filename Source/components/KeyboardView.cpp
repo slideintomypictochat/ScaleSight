@@ -182,7 +182,11 @@ juce::Colour KeyboardView::fillFor (int note, bool isDown, bool isBlack) const
     if (! inScale && colourNotes.contains (pc))
         return base.interpolatedWith (look.suggestion, 0.06f + 0.5f * look.suggestStrength);
 
-    return base;   // the scale is shown as a line, not a fill
+    // the scale: a soft green tint, plus a line along the bottom (drawMarks)
+    if (inScale)
+        return base.interpolatedWith (look.scale, (isBlack ? 0.2f : 0.07f) + (isBlack ? 0.2f : 0.14f) * look.scaleStrength
+                                                  + (pc == scaleRoot ? 0.1f : 0.0f));
+    return base;
 }
 
 void KeyboardView::drawLabel (juce::Graphics& g, juce::Rectangle<float> keyArea, int note,
@@ -246,7 +250,7 @@ void KeyboardView::drawLabel (juce::Graphics& g, juce::Rectangle<float> keyArea,
     if (text.isEmpty())
         return;
 
-    const float fontHeight = juce::jlimit (7.0f, 13.0f, w * (isBlack ? 0.58f : 0.42f));
+    const float fontHeight = juce::jlimit (9.0f, 15.0f, w * (isBlack ? 0.7f : 0.55f));
     auto labelArea = bottom.removeFromBottom (fontHeight * 1.4f).reduced (1.0f, 0.0f);
 
     const bool tinted = fill != (isBlack ? Theme::blackKey : Theme::whiteKey);
@@ -254,7 +258,13 @@ void KeyboardView::drawLabel (juce::Graphics& g, juce::Rectangle<float> keyArea,
     if (tinted)
         ink = fill.getPerceivedBrightness() > 0.55f ? juce::Colour (0xff3a3a3a) : juce::Colour (0xffe0e0e0);
 
-    const bool strong = degrees[(size_t) pc] == 1 && look.labels == Labels::scaleDegrees;
+    // notes in the scale: bold and darker; notes outside it: fainter
+    const bool inScale = ! scale.isEmpty() && scale.contains (pc);
+    if (inScale && ! tinted)
+        ink = isBlack ? juce::Colour (0xffeaeaea) : juce::Colour (0xff2a2a2a);
+    else if (! scale.isEmpty() && ! tinted)
+        ink = ink.withMultipliedAlpha (0.55f);
+    const bool strong = inScale || (degrees[(size_t) pc] == 1 && look.labels == Labels::scaleDegrees);
     g.setFont (strong ? Theme::boldFont (fontHeight) : Theme::smallFont().withHeight (fontHeight));
     g.setColour (ink);
     g.drawFittedText (text, labelArea.toNearestInt(), juce::Justification::centredBottom, 1, 0.6f);
@@ -275,7 +285,7 @@ void KeyboardView::drawMarks (juce::Graphics& g, juce::Rectangle<float> keyArea,
     else if (! isDown && ! scale.isEmpty() && scale.contains (pc))
     {
         const bool root = pc == scaleRoot;
-        const float h = root ? 5.0f : 3.5f;
+        const float h = root ? 7.0f : 5.0f;
         const float alpha = juce::jlimit (0.25f, 1.0f, 0.3f + 0.7f * look.scaleStrength + (root ? 0.15f : 0.0f));
         g.setColour (look.scale.withAlpha (alpha));
         g.fillRoundedRectangle (keyArea.reduced (keyArea.getWidth() * (isBlack ? 0.16f : 0.14f), 0.0f)

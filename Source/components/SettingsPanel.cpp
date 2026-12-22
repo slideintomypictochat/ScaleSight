@@ -51,6 +51,9 @@ public:
         addRow ({}, resetColours, 120);
 
         section ("KEYBOARD");
+        octavesBox.addItemList ({ "1 octave", "2 octaves", "3 octaves", "4 octaves", "5 octaves", "6 octaves", "7 octaves" }, 1);
+        octavesAttachment = std::make_unique<APVTS::ComboBoxAttachment> (proc.params, P::octavesId, octavesBox);
+        addRow ("Keys", octavesBox);
         slider (P::keyHeightId, "Key height", " px");
         slider (P::blackKeyLenId, "Black keys", "%");
         labelsBox.addItemList ({ "Note names", "Scale degrees", "Only C" }, 1);
@@ -222,10 +225,10 @@ private:
     juce::TextButton resetColours, saveDefault, factory;
     juce::String status;
     juce::Rectangle<int> statusArea;
-    juce::ComboBox labelsBox;
+    juce::ComboBox labelsBox, octavesBox;
     std::vector<std::unique_ptr<APVTS::SliderAttachment>> sliderAttachments;
     std::vector<std::unique_ptr<APVTS::ButtonAttachment>> buttonAttachments;
-    std::unique_ptr<APVTS::ComboBoxAttachment> labelsAttachment;
+    std::unique_ptr<APVTS::ComboBoxAttachment> labelsAttachment, octavesAttachment;
 };
 
 SettingsPanel::SettingsPanel (ScaleSightProcessor& p) : proc (p)
