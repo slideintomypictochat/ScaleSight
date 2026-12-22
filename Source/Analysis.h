@@ -5,6 +5,7 @@
 #include "NoteBridge.h"
 #include "scalesight/ChordDetector.h"
 #include "scalesight/KeyFinder.h"
+#include "scalesight/Moves.h"
 
 /*  Turns the raw note data from the audio thread into what the window shows:
     held notes, the current chord, and the scales that fit recent playing.
@@ -25,6 +26,8 @@ public:
         std::optional<scalesight::Chord> lastChord;   // the most recent chord, kept after it's released
         std::vector<scalesight::ScaleMatch> matches;   // best first, up to 5
         std::vector<scalesight::Chord> recentChords;   // the last few different chords, oldest first
+        std::optional<scalesight::Chord> home;         // the chord you keep coming back to
+        bool homePinned = false;                       // home was picked by hand
         std::uint32_t serial = 0;                  // bumped whenever anything above changes
     };
 
@@ -36,7 +39,14 @@ public:
 
     /** How long the scale finder remembers what you played, in seconds (the "memory" setting).
         Notes fade to half their weight in 0.4 of that time. */
-    void setMemorySeconds (double seconds) noexcept   { keyFinder.setHalfLife (seconds * 0.4); }
+    void setMemorySeconds (double seconds) noexcept   { keyFinder.setHalfLife (seconds * 0.4); memorySeconds = seconds; }
+
+    /** Makes `chord` home (until clearHome or Reset). */
+    void pinHome (const scalesight::Chord&);
+    /** Goes back to working home out automatically. */
+    void clearHome();
+    /** Home among the chords that fit `scale` (or the picked one). */
+    std::optional<scalesight::Chord> homeIn (scalesight::PitchClassSet scale, int tonic) const   { return homeFinder.home (scale, tonic); }
 
     const Result& result() const noexcept { return current; }
 
@@ -45,6 +55,9 @@ public:
 
 private:
     scalesight::KeyFinder keyFinder;
+    scalesight::HomeFinder homeFinder;
+    double memorySeconds = 20.0;
+    void refreshHome();
     Result current;
     std::array<std::uint32_t, 12> lastCounts {};
     bool countsInitialised = false;

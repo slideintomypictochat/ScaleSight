@@ -1,16 +1,20 @@
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <array>
+#include <bitset>
 #include "scalesight/PitchClass.h"
 
 /*  The on-screen keyboard: plain grey keys (white keys light grey with small dark gaps,
     black keys dark grey), with colour only where it means something:
-      - keys in the shown scale: the scale colour (the root a little stronger),
-      - suggestions (outside the scale, but sound good over the last chord): the suggestion colour,
-      - held notes: the playing colour, or the "outside" colour when they're outside the scale,
-        darker for softer notes when velocity shading is on,
-      - "approach" notes (from the last chord's secondary dominant): a small purple bar on top.
-    Labels: every note name, scale degrees (1-7), or only the C's. Held keys always show their name.
+      - held notes: filled with the playing colour (or the "outside" colour when outside the scale),
+        with a bold white name tag; darker for softer notes when velocity shading is on,
+      - keys in the shown scale: a thin line along the bottom (thicker on the root), so held keys
+        are the ones that stand out,
+      - suggestions (outside the scale, but sound good over the last chord): a light yellow tint,
+      - the way back home from an outside chord: a purple "->E" tag on the held key and a purple
+        bar on the key it goes to,
+      - a previewed move (hovering a suggested chord): a dashed yellow outline on its keys.
+    Labels: every note name, scale degrees (1-7), or only the C's.
     Hovering a key explains its colour. Octaves are numbered as in FL Studio (middle C = C5).
 */
 class KeyboardView : public juce::MidiKeyboardComponent,
@@ -44,9 +48,14 @@ public:
                    const juce::String& scaleName);
     void setSpelling (scalesight::Spelling);
 
-    /** Suggested notes, and the chords they relate to (for the hover text). */
-    void setSuggestions (scalesight::PitchClassSet colour, scalesight::PitchClassSet approach,
-                         const juce::String& targetChord, const juce::String& leadInChord);
+    /** Suggested notes over the last chord (yellow), and its name for the hover text. */
+    void setSuggestions (scalesight::PitchClassSet colour, const juce::String& chordName);
+
+    /** The way back home: wayBack[pc] = the pitch class that outside note pc resolves to, or -1. */
+    void setWayBack (const std::array<int, 12>& wayBack, const juce::String& homeName);
+
+    /** A previewed move: its keys (outlined) and its notes outside the scale (tinted yellow). */
+    void setPreview (const std::bitset<128>& keys, scalesight::PitchClassSet outside);
 
     /** How hard each held note was played (1..127). */
     void setVelocities (const std::array<std::uint8_t, 128>&);
@@ -70,13 +79,14 @@ private:
     juce::Colour fillFor (int note, bool isDown, bool isBlack) const;
     void drawLabel (juce::Graphics&, juce::Rectangle<float> keyArea, int note, bool isBlack, bool isDown,
                     juce::Colour fill) const;
-    void drawApproachBar (juce::Graphics&, juce::Rectangle<float> keyArea, int note) const;
+    void drawMarks (juce::Graphics&, juce::Rectangle<float> keyArea, int note, bool isBlack, bool isDown) const;
     void fitKeys();
 
     Look look;
-    scalesight::PitchClassSet scale, colourNotes, approachNotes;
-    std::array<int, 12> degrees {};
-    juce::String scaleName, target, leadIn;
+    scalesight::PitchClassSet scale, colourNotes, landingNotes, previewTint;
+    std::array<int, 12> degrees {}, wayBackTo {};
+    std::bitset<128> previewKeys;
+    juce::String scaleName, target, homeChord;
     std::array<std::uint8_t, 128> velocities {};
     int scaleRoot = -1;
     scalesight::Spelling spelling = scalesight::Spelling::sharps;

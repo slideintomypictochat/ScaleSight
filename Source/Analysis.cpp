@@ -42,7 +42,11 @@ void Analysis::update (const NoteBridge& bridge, double seconds)
 
         // A new chord is a little evidence for its root being "home" (more comes from how long it's held).
         if (chord && chord != current.chord)
+        {
             keyFinder.addTonicEvidence (chord->root, 0.5);
+            if (! current.chord || chord->root != current.chord->root || chord->type != current.chord->type)
+                homeFinder.chordStarted (*chord);
+        }
 
         // Remember what was sounding when everything is released.
         if (list.empty() && ! current.heldNotes.empty())
@@ -79,8 +83,10 @@ void Analysis::update (const NoteBridge& bridge, double seconds)
 
     // 3. Tonic evidence that grows with time: chords held longer and the bass line count for more.
     //    A pause after a chord or note marks it as a likely "home" (phrases tend to end there).
+    homeFinder.advance (seconds, memorySeconds);
     if (current.chord)
     {
+        homeFinder.hold (*current.chord, seconds);
         keyFinder.addTonicEvidence (current.chord->root, seconds * 0.8);
         if (current.chord->bass != current.chord->root)
             keyFinder.addTonicEvidence (current.chord->bass, seconds * 0.25);
@@ -132,13 +138,42 @@ void Analysis::update (const NoteBridge& bridge, double seconds)
         }
     }
 
+    {
+        const auto before = current.home;
+        refreshHome();
+        changed |= before != current.home;
+    }
+
     if (changed)
         ++current.serial;
+}
+
+void Analysis::refreshHome()
+{
+    current.home = homeFinder.home();
+    current.homePinned = homeFinder.isPinned();
+}
+
+void Analysis::pinHome (const scalesight::Chord& c)
+{
+    homeFinder.pin (c);
+    refreshHome();
+    ++current.serial;
+}
+
+void Analysis::clearHome()
+{
+    homeFinder.unpin();
+    refreshHome();
+    ++current.serial;
 }
 
 void Analysis::resetHistory()
 {
     keyFinder.reset();
+    homeFinder.reset();
+    current.home.reset();
+    current.homePinned = false;
     pendingResolution = -1;
     current.matches.clear();
     current.lastChord.reset();

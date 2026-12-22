@@ -3,6 +3,7 @@
 add_library(scalesight_core STATIC
     src/ChordDetector.cpp
     src/Harmony.cpp
+    src/Moves.cpp
     src/KeyFinder.cpp
     src/PitchClass.cpp
     src/ScaleLibrary.cpp

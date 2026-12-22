@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 # Version = release tag (v1.1.0). Bump this before publishing a release: the release workflow
 # checks that the tag matches, and the in-plugin updater compares it with the latest release.
-project(ScaleSight VERSION 1.2.0)
+project(ScaleSight VERSION 1.3.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -69,6 +69,7 @@ target_sources(ScaleSight PRIVATE
     Source/components/ChordIdeas.cpp
     Source/components/ControlBar.cpp
     Source/components/KeyboardView.cpp
+    Source/components/MovesBar.cpp
     Source/components/RecentChords.cpp
     Source/components/ScaleFinderPanel.cpp
     Source/components/SettingsPanel.cpp)

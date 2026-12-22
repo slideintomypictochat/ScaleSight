@@ -3,7 +3,7 @@
 
 RecentChords::RecentChords()
 {
-    setTooltip ("The last chords you played. Click one to see its suggestions again and hear it.");
+    setTooltip ("The last chords you played. Click one to see its suggestions again. Right-click to make it home.");
 }
 
 void RecentChords::setChords (const juce::StringArray& names, int selected)
@@ -83,6 +83,12 @@ void RecentChords::mouseExit (const juce::MouseEvent&)
 void RecentChords::mouseUp (const juce::MouseEvent& e)
 {
     const int c = chipAt (e.getPosition());
-    if (c >= 0 && e.mouseWasClicked() && onClick)
+    if (c < 0 || ! e.mouseWasClicked())
+        return;
+    if (e.mods.isPopupMenu())
+    {
+        if (onRightClick) onRightClick (c);
+    }
+    else if (onClick)
         onClick (c);
 }

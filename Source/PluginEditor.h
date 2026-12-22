@@ -4,22 +4,30 @@
 #include "components/ChordIdeas.h"
 #include "components/ControlBar.h"
 #include "components/KeyboardView.h"
+#include "components/MovesBar.h"
 #include "components/RecentChords.h"
 #include "components/ScaleFinderPanel.h"
 #include "components/SettingsPanel.h"
 
-/*  ScaleSight's window.
+/*  ScaleSight's window. Compact mode (the default):
 
-      header:   ScaleSight v1.2.0                MIDI o  [Freeze] [Settings] [Up to date]
+      header:   Em9  E G B D F#        [E Dorian v] [Home: Em9] [Follow chord] o [Freeze] [Settings]
+      moves:    Next:  [A  in key] [Bm  in key] [Fmaj7  half step above home...] [B7  lead-in...]
+      bottom:   the keyboard
+
+    Full view adds the chord card, chord ideas, the scale finder, Recent, the control bar and a legend:
+
+      header:   ScaleSight v1.3.0   [Home] [Follow chord]  MIDI o  [Freeze] [Settings] [Up to date]
       middle:   [ chord name, notes, hint      ]   [ scales that fit: top 5 ]
                 [ chord ideas: C Dm Em F G ... ]
+      moves:    Next: ...
       recent:   Recent: C  Am  F  G
       controls: Scale [root] [scale] [x] Follow | Keys < [6 octaves] > | Size --o-- | [x] Snap [x] MIDI thru
       bottom:   the keyboard
       legend:   what the key colours mean
 
-    Compact mode shows only the header and the keyboard. The Settings panel slides over the
-    right side. Everything sits in one `content` component, scaled by the window zoom.
+    The Settings panel slides over the right side. Everything sits in one `content` component,
+    scaled by the window zoom.
 
     Everything is refreshed from the processor's analysis on a 30 Hz timer. The window never
     talks to the audio thread directly except through Processor::addUiNote (a lock-free queue).
@@ -65,6 +73,10 @@ private:
     void shiftOctave (int delta);
 
     void playChord (const std::vector<int>& pitchClasses);
+    void showScaleMenu();
+    void showHomeMenu();
+    void refreshPreview();
+    std::vector<int> previewNotes (const scalesight::Chord&) const;
     void toggleFreeze();
     void toggleSettings();
 
@@ -88,12 +100,15 @@ private:
     ControlBar controls;
     juce::MidiKeyboardState keyboardState;   // what the keyboard draws: held notes + clicked keys
     KeyboardView keyboard { keyboardState };
+    MovesBar movesBar;
     juce::TextButton updateButton, freezeButton { "Freeze" }, settingsButton { "Settings" };
+    juce::TextButton scaleButton, homeButton, followChordButton { "Follow chord" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> followChordAttachment;
     SettingsPanel settings;
 
-    juce::Rectangle<int> legendArea;
+    juce::Rectangle<int> legendArea, compactTextArea;
     juce::String legendColour, legendApproach;   // "" = that legend entry is hidden
-    juce::String compactChord;                   // chord name shown in the header in compact mode
+    juce::String compactChord, compactNotes;     // shown in the header in compact mode
     juce::TooltipWindow tooltips { this, 500 };
 
     std::bitset<128> clickedNotes;   // keys held down with the mouse
@@ -103,6 +118,11 @@ private:
     std::optional<scalesight::Chord> frozenChord;     // Freeze
     int viewedRecent = -1;                            // a chord clicked in the Recent strip
     std::optional<scalesight::Chord> lastChordSeen;   // a new chord clears viewedRecent
+
+    // next moves
+    scalesight::MovePlan plan;
+    int hoveredMove = -1;
+    scalesight::PitchClassSet songScale;
 
     // chord-idea audition
     std::vector<int> auditionNotes;

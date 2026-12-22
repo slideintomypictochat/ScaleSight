@@ -68,7 +68,45 @@ public:
         section ("WINDOW");
         auto& zoom = slider (P::zoomId, "Zoom", "%");
         zoom.setChangeNotificationOnlyOnRelease (true);   // resize once, when you let go
-        toggle (P::compactId, "Compact mode", "Show only the keyboard.");
+        toggle (P::compactId, "Compact mode", "Just the chord, next moves and the keyboard.");
+
+        section ("DEFAULTS");
+        saveDefault.setButtonText ("Save as my default");
+        saveDefault.setTooltip ("New ScaleSight instances start with these settings (colours, size, labels, "
+                                "MIDI thru...). Projects you saved keep their own.");
+        saveDefault.onClick = [this]
+        {
+            status = proc.saveAsDefault() ? "Saved. New ScaleSight instances will start like this."
+                                          : "Couldn't save the default settings.";
+            repaint();
+        };
+        factory.setButtonText ("Reset to factory");
+        factory.setTooltip ("Go back to ScaleSight's original settings and forget your saved default.");
+        factory.onClick = [this]
+        {
+            auto options = juce::MessageBoxOptions::makeOptionsOkCancel (juce::MessageBoxIconType::QuestionIcon,
+                               "Reset to factory", "Put every setting back to how ScaleSight came, and forget your "
+                               "saved default?", "Reset", "Cancel", this);
+            juce::Component::SafePointer<Content> safe (this);
+            juce::AlertWindow::showAsync (options, [safe] (int result)
+            {
+                if (safe == nullptr || result != 1)
+                    return;
+                safe->proc.resetToFactory();
+                safe->owner.refreshSwatches();
+                safe->status = "Back to the original settings.";
+                safe->repaint();
+                if (safe->owner.onColoursChanged) safe->owner.onColoursChanged();
+            });
+        };
+        saveDefault.setBounds (0, y + 3, 146, rowHeight - 6);
+        factory.setBounds (154, y + 3, 146, rowHeight - 6);
+        addAndMakeVisible (saveDefault);
+        addAndMakeVisible (factory);
+        y += rowHeight;
+        statusArea = { 0, y, 300, 34 };
+        y += 34;
+        status = P::hasSavedDefault() ? "You have a saved default." : "Using the original settings.";
 
         setSize (300, y + 10);
     }
@@ -98,6 +136,8 @@ public:
             g.setColour (Theme::text);
             g.drawText (l.first, l.second, juce::Justification::centredLeft, true);
         }
+        g.setColour (Theme::textDim);
+        g.drawFittedText (status, statusArea, juce::Justification::topLeft, 2);
     }
 
 private:
@@ -179,7 +219,9 @@ private:
     std::vector<std::unique_ptr<juce::Slider>> sliders;
     std::vector<std::unique_ptr<juce::ToggleButton>> toggles;
     std::vector<std::unique_ptr<juce::TextButton>> swatches;
-    juce::TextButton resetColours;
+    juce::TextButton resetColours, saveDefault, factory;
+    juce::String status;
+    juce::Rectangle<int> statusArea;
     juce::ComboBox labelsBox;
     std::vector<std::unique_ptr<APVTS::SliderAttachment>> sliderAttachments;
     std::vector<std::unique_ptr<APVTS::ButtonAttachment>> buttonAttachments;

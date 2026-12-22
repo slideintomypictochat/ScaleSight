@@ -68,6 +68,7 @@ public:
     static constexpr const char* zoomId          = "zoom";           // window zoom, 75..150 %
     static constexpr const char* compactId       = "compact";        // keyboard only
     static constexpr const char* snapId          = "snapToScale";    // move played notes into the scale (MIDI out)
+    static constexpr const char* followChordId   = "followChord";    // green keys follow each chord's own scale
 
     // older versions
     static constexpr const char* legacyKeyboardSizeId  = "keyboardSize";   // v1.1.0: 0/1/2/3 = 1/5/6/7 octaves
@@ -109,13 +110,23 @@ public:
     std::array<juce::Colour, numColours> colours = defaultColours();
     static std::array<juce::Colour, numColours> defaultColours();
 
+    /** "Save as my default": new ScaleSight instances start with the current settings (not the
+        scale picked by hand). Saved projects keep their own settings. UI thread. */
+    bool saveAsDefault();
+    /** Back to the original settings, and forget the saved default. */
+    void resetToFactory();
+    static bool hasSavedDefault();
+
     /** Window size, saved with the project. UI thread only. */
-    int editorWidth = 1000, editorHeight = 600;
+    int editorWidth = 780, editorHeight = 300;
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     void timerCallback() override;   // runs the analysis
     void publishInfo();
+    void loadSavedDefault();
+    static juce::File defaultsFile();
+    static bool isPersonalSetting (const juce::String& paramId);
 
     // audio thread: note on/off with the sustain pedal taken into account
     void handleNoteOn (int note, int velocity) noexcept;

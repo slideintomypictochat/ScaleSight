@@ -18,6 +18,8 @@ namespace
     }
 
     const char* degreeNames[] { "", "1st (root)", "2nd", "3rd", "4th", "5th", "6th", "7th" };
+
+    const juce::String rightArrow (juce::CharPointer_UTF8 ("\xe2\x86\x92"));
 }
 
 KeyboardView::KeyboardView (juce::MidiKeyboardState& keyboardState)
@@ -39,6 +41,7 @@ KeyboardView::KeyboardView (juce::MidiKeyboardState& keyboardState)
     setColour (upDownButtonBackgroundColourId, Theme::panel);
     setColour (upDownButtonArrowColourId, Theme::textDim);
 
+    wayBackTo.fill (-1);
     setRange (36, 96);
 }
 
@@ -65,17 +68,38 @@ void KeyboardView::setScale (scalesight::PitchClassSet notes, int root, const st
     repaint();
 }
 
-void KeyboardView::setSuggestions (scalesight::PitchClassSet colour, scalesight::PitchClassSet approach,
-                                   const juce::String& targetChord, const juce::String& leadInChord)
+void KeyboardView::setSuggestions (scalesight::PitchClassSet colour, const juce::String& chordName)
 {
-    target = targetChord;
-    leadIn = leadInChord;
+    target = chordName;
 
-    if (colour == colourNotes && approach == approachNotes)
+    if (colour != colourNotes)
+    {
+        colourNotes = colour;
+        repaint();
+    }
+}
+
+void KeyboardView::setWayBack (const std::array<int, 12>& wayBack, const juce::String& homeName)
+{
+    homeChord = homeName;
+    if (wayBack == wayBackTo)
         return;
 
-    colourNotes = colour;
-    approachNotes = approach;
+    wayBackTo = wayBack;
+    landingNotes = {};
+    for (int to : wayBackTo)
+        if (to >= 0)
+            landingNotes.add (to);
+    repaint();
+}
+
+void KeyboardView::setPreview (const std::bitset<128>& keys, scalesight::PitchClassSet outside)
+{
+    if (keys == previewKeys && outside == previewTint)
+        return;
+
+    previewKeys = keys;
+    previewTint = outside;
     repaint();
 }
 
@@ -152,21 +176,51 @@ juce::Colour KeyboardView::fillFor (int note, bool isDown, bool isBlack) const
 
     const auto base = isBlack ? Theme::blackKey : Theme::whiteKey;
 
+    if (previewTint.contains (pc))
+        return base.interpolatedWith (look.suggestion, 0.45f);
+
     if (! inScale && colourNotes.contains (pc))
         return base.interpolatedWith (look.suggestion, 0.06f + 0.5f * look.suggestStrength);
 
-    if (! inScale)
-        return base;
-
-    float amount = 0.15f + 0.7f * look.scaleStrength + (pc == scaleRoot ? 0.12f : 0.0f);
-    return base.interpolatedWith (look.scale, juce::jlimit (0.0f, 1.0f, amount));
+    return base;   // the scale is shown as a line, not a fill
 }
 
 void KeyboardView::drawLabel (juce::Graphics& g, juce::Rectangle<float> keyArea, int note,
                               bool isBlack, bool isDown, juce::Colour fill) const
 {
     const int pc = note % 12;
-    const bool tinted = fill != (isBlack ? Theme::blackKey : Theme::whiteKey);
+    const float w = keyArea.getWidth();
+    auto bottom = keyArea.withTrimmedBottom (7.0f);   // above the scale line
+
+    // held keys: a bold name tag, and above it where the note goes on the way back home
+    if (isDown)
+    {
+        const juce::String name (scalesight::pitchClassName (note, spelling));
+        const float h = juce::jlimit (12.0f, 18.0f, w * (isBlack ? 0.75f : 0.62f));
+        const float tagW = juce::jmin (w - 2.0f, juce::jmax (h, (float) juce::GlyphArrangement::getStringWidthInt (Theme::boldFont (h * 0.78f), name) + 8.0f));
+        auto tag = bottom.removeFromBottom (h).withSizeKeepingCentre (tagW, h);
+        g.setColour (juce::Colours::black.withAlpha (0.25f));
+        g.fillRoundedRectangle (tag.translated (0.0f, 1.0f), h * 0.5f);
+        g.setColour (juce::Colours::white);
+        g.fillRoundedRectangle (tag, h * 0.5f);
+        g.setColour (juce::Colour (0xff111111));
+        g.setFont (Theme::boldFont (h * 0.78f));
+        g.drawFittedText (name, tag.toNearestInt(), juce::Justification::centred, 1, 0.6f);
+
+        if (wayBackTo[(size_t) pc] >= 0)
+        {
+            const auto text = rightArrow + scalesight::pitchClassName (wayBackTo[(size_t) pc], spelling);
+            const float th = h * 0.85f;
+            const float tw = juce::jmin (w - 2.0f, (float) juce::GlyphArrangement::getStringWidthInt (Theme::boldFont (th * 0.75f), text) + 8.0f);
+            auto backTag = bottom.withTrimmedBottom (3.0f).removeFromBottom (th).withSizeKeepingCentre (tw, th);
+            g.setColour (Theme::approach);
+            g.fillRoundedRectangle (backTag, th * 0.5f);
+            g.setColour (juce::Colour (0xff140c22));
+            g.setFont (Theme::boldFont (th * 0.75f));
+            g.drawFittedText (text, backTag.toNearestInt(), juce::Justification::centred, 1, 0.6f);
+        }
+        return;
+    }
 
     juce::String text;
     switch (look.labels)
@@ -177,18 +231,14 @@ void KeyboardView::drawLabel (juce::Graphics& g, juce::Rectangle<float> keyArea,
             break;
 
         case Labels::scaleDegrees:
-            if (isDown && degrees[(size_t) pc] == 0)
-                text = scalesight::pitchClassName (note, spelling);
-            else if (degrees[(size_t) pc] > 0)
+            if (degrees[(size_t) pc] > 0)
                 text = juce::String (degrees[(size_t) pc]);
             else if (pc == 0 && scale.isEmpty())
                 text = scalesight::noteName (note, spelling, getOctaveForMiddleC());
             break;
 
         case Labels::onlyC:
-            if (isDown)
-                text = scalesight::pitchClassName (note, spelling);
-            else if (pc == 0)
+            if (pc == 0)
                 text = scalesight::noteName (note, spelling, getOctaveForMiddleC());
             break;
     }
@@ -196,30 +246,53 @@ void KeyboardView::drawLabel (juce::Graphics& g, juce::Rectangle<float> keyArea,
     if (text.isEmpty())
         return;
 
-    const float w = keyArea.getWidth();
-    const float fontHeight = juce::jlimit (7.0f, 14.0f, w * (isBlack ? 0.6f : 0.45f));
-    auto labelArea = keyArea.removeFromBottom (fontHeight * 1.6f).reduced (1.0f, 2.0f);
+    const float fontHeight = juce::jlimit (7.0f, 13.0f, w * (isBlack ? 0.58f : 0.42f));
+    auto labelArea = bottom.removeFromBottom (fontHeight * 1.4f).reduced (1.0f, 0.0f);
 
-    juce::Colour ink = Theme::keyLabel;
-    if (isDown || tinted)
-        ink = fill.getPerceivedBrightness() > 0.55f ? juce::Colour (0xff1c1c1c) : juce::Colour (0xfff0f0f0);
-    else if (isBlack)
-        ink = Theme::keyLabel.brighter (0.15f);
+    const bool tinted = fill != (isBlack ? Theme::blackKey : Theme::whiteKey);
+    juce::Colour ink = isBlack ? Theme::keyLabel.brighter (0.15f) : Theme::keyLabel;
+    if (tinted)
+        ink = fill.getPerceivedBrightness() > 0.55f ? juce::Colour (0xff3a3a3a) : juce::Colour (0xffe0e0e0);
 
-    g.setFont (isDown || (degrees[(size_t) pc] == 1 && look.labels == Labels::scaleDegrees)
-                   ? Theme::boldFont (fontHeight) : Theme::smallFont().withHeight (fontHeight));
+    const bool strong = degrees[(size_t) pc] == 1 && look.labels == Labels::scaleDegrees;
+    g.setFont (strong ? Theme::boldFont (fontHeight) : Theme::smallFont().withHeight (fontHeight));
     g.setColour (ink);
     g.drawFittedText (text, labelArea.toNearestInt(), juce::Justification::centredBottom, 1, 0.6f);
 }
 
-void KeyboardView::drawApproachBar (juce::Graphics& g, juce::Rectangle<float> keyArea, int note) const
+void KeyboardView::drawMarks (juce::Graphics& g, juce::Rectangle<float> keyArea, int note, bool isBlack, bool isDown) const
 {
-    if (! approachNotes.contains (note % 12))
-        return;
+    const int pc = note % 12;
 
-    const float h = juce::jlimit (4.0f, 7.0f, keyArea.getHeight() * 0.04f);
-    g.setColour (Theme::approach);
-    g.fillRoundedRectangle (keyArea.reduced (keyArea.getWidth() * 0.18f, 0.0f).withHeight (h).translated (0.0f, 3.0f), 2.0f);
+    // the way back home: a purple bar where outside notes go (instead of the scale line)
+    if (! isDown && landingNotes.contains (pc))
+    {
+        g.setColour (Theme::approach);
+        g.fillRoundedRectangle (keyArea.reduced (keyArea.getWidth() * (isBlack ? 0.12f : 0.1f), 0.0f)
+                                       .removeFromBottom (8.0f).withTrimmedBottom (2.0f), 2.0f);
+    }
+    // the scale: a line along the bottom, thicker and brighter on the root
+    else if (! isDown && ! scale.isEmpty() && scale.contains (pc))
+    {
+        const bool root = pc == scaleRoot;
+        const float h = root ? 5.0f : 3.5f;
+        const float alpha = juce::jlimit (0.25f, 1.0f, 0.3f + 0.7f * look.scaleStrength + (root ? 0.15f : 0.0f));
+        g.setColour (look.scale.withAlpha (alpha));
+        g.fillRoundedRectangle (keyArea.reduced (keyArea.getWidth() * (isBlack ? 0.16f : 0.14f), 0.0f)
+                                       .removeFromBottom (h + 2.0f).withTrimmedBottom (2.0f), 1.5f);
+    }
+
+    // a previewed move
+    if (previewKeys[(size_t) note])
+    {
+        juce::Path outline;
+        outline.addRoundedRectangle (keyArea.reduced (1.5f).withTrimmedTop (-2.0f), 2.5f);
+        juce::Path dashed;
+        const float dashes[] { 4.0f, 3.0f };
+        juce::PathStrokeType (2.0f).createDashedStroke (dashed, outline, dashes, 2);
+        g.setColour (look.suggestion);
+        g.fillPath (dashed);
+    }
 }
 
 void KeyboardView::drawWhiteNote (int note, juce::Graphics& g, juce::Rectangle<float> area,
@@ -232,7 +305,7 @@ void KeyboardView::drawWhiteNote (int note, juce::Graphics& g, juce::Rectangle<f
     g.setColour (fill);
     g.fillRoundedRectangle (key.withTrimmedTop (-3.0f), 2.0f);   // square top, rounded bottom
 
-    drawApproachBar (g, key, note);
+    drawMarks (g, key, note, false, isDown);
     drawLabel (g, key, note, false, isDown, fill);
 }
 
@@ -247,7 +320,7 @@ void KeyboardView::drawBlackNote (int note, juce::Graphics& g, juce::Rectangle<f
     g.setColour (fill);
     g.fillRoundedRectangle (key.reduced (1.0f), 2.0f);
 
-    drawApproachBar (g, area, note);
+    drawMarks (g, area, note, true, isDown);
     drawLabel (g, area, note, true, isDown, fill);
 }
 
@@ -275,8 +348,10 @@ juce::String KeyboardView::getTooltip()
 
     if (colourNotes.contains (pc) && target.isNotEmpty())
         text << ". Sounds good over " << target;
-    if (approachNotes.contains (pc) && leadIn.isNotEmpty())
-        text << ". Part of " << leadIn << ", which leads into " << target;
+    if (wayBackTo[(size_t) pc] >= 0)
+        text << ". On the way back home, goes to " << scalesight::pitchClassName (wayBackTo[(size_t) pc], spelling);
+    if (landingNotes.contains (pc) && homeChord.isNotEmpty())
+        text << ". Way back home to " << homeChord << " lands here";
 
     return text;
 }

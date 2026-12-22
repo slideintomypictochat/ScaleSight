@@ -56,6 +56,11 @@ namespace scalesight
                     { "7#11",    { 0, 4, 6, 7, 10 },      {} },
                     { "maj7#11", { 0, 4, 6, 7, 11 },      {} },
                     { "5",       { 0, 7 },                {} },
+                    // added in 1.3 (after "5" so the older chord numbers stay the same)
+                    { "13sus4",  { 0, 2, 5, 7, 9, 10 },   { 7, 2 } },
+                    { "maj7sus2", { 0, 2, 7, 11 },        { 7 } },
+                    { "7sus2",   { 0, 2, 7, 10 },         { 7 } },
+                    { "maj9#11", { 0, 2, 4, 6, 7, 11 },   { 7, 2, 4 } },
                 };
 
                 std::vector<ChordType> out;

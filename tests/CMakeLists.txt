@@ -8,6 +8,7 @@ FetchContent_MakeAvailable(Catch2)
 add_executable(ScaleSightTests
     ChordDetectorTests.cpp
     HarmonyTests.cpp
+    MovesTests.cpp
     KeyFinderTests.cpp
     PitchClassTests.cpp
     SuggestionsTests.cpp

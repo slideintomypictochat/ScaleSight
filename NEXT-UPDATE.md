@@ -1,11 +1,11 @@
-# Next update (v1.2.0): to-do list
+# Next update: to-do list
 
 Collected from testing feedback. Nothing here is built or released until Malachi says so.
 
 **Look: keep it plain.** Same dark layout as 1.1. No XMB/PSP theme, no Aero/glossy keys, no
 badges or glows (all tried in mockups and dropped: "too AI-made").
 
-## Done (built for v1.2.0, waiting for release)
+## Done (v1.2.0, released)
 
 Everything that was on the list:
 
@@ -18,7 +18,11 @@ Everything that was on the list:
 - Extras: scale degrees, Recent chords strip, compact mode, hover info, Snap to scale, chord ideas row,
   Freeze, memory slider, zoom, velocity shading.
 
-## Next (v1.3.0) to-do
+## Built for v1.3.0 (on the branch, NOT released yet)
+
+Everything below is built. Waiting for Malachi to test and say "release".
+
+## v1.3.0 list (as planned)
 
 Feedback after testing 1.2.0:
 

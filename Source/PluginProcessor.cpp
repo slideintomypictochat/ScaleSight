@@ -76,7 +76,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ScaleSightProcessor::createL
 {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
 
-    layout.add (makeToggle (passThroughId, "MIDI pass-through", false));
+    layout.add (makeToggle (passThroughId, "MIDI pass-through", true));
 
     juce::StringArray roots { "None" };
     for (int pc = 0; pc < 12; ++pc)
@@ -93,11 +93,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout ScaleSightProcessor::createL
 
     layout.add (makeSetting (scaleRootId, "Scale root", roots, 0));
     layout.add (makeSetting (scaleTypeId, "Scale", scales, 0));
-    layout.add (makeToggle (followBestId, "Follow best match", false));
+    layout.add (makeToggle (followBestId, "Follow best match", true));
     layout.add (makeSetting (octavesId, "Keyboard size", { "1 octave", "2 octaves", "3 octaves", "4 octaves",
                                                            "5 octaves", "6 octaves", "7 octaves" }, 5));
     layout.add (makeNumber (octaveShiftId, "Octave shift", -3, 3, 0, ""));
-    layout.add (makeNumber (keyHeightId, "Key height", 110, 300, 190, "px"));
+    layout.add (makeNumber (keyHeightId, "Key height", 110, 300, 150, "px"));
     layout.add (makeNumber (blackKeyLenId, "Black key length", 45, 75, 62, "%"));
     layout.add (makeNumber (scaleStrengthId, "Scale strength", 0, 100, 75, "%"));
     layout.add (makeNumber (suggestStrengthId, "Suggestion strength", 0, 100, 30, "%"));
@@ -106,8 +106,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout ScaleSightProcessor::createL
     layout.add (makeToggle (hideOnReleaseId, "Hide suggestions when you let go", true));
     layout.add (makeNumber (memoryId, "Scale finder memory", 10, 60, 20, "s"));
     layout.add (makeNumber (zoomId, "Window zoom", 75, 150, 100, "%"));
-    layout.add (makeToggle (compactId, "Compact mode", false));
+    layout.add (makeToggle (compactId, "Compact mode", true));
     layout.add (makeToggle (snapId, "Snap to scale", false));
+    layout.add (makeToggle (followChordId, "Follow the chord", false));
 
     // For controller scripts (e.g. a Launchkey screen). Read-only information.
     layout.add (makeInfoParam ("key",       "Key",        24));   // 0 none, 1-12 major-type C..B, 13-24 minor-type C..B
@@ -124,6 +125,7 @@ ScaleSightProcessor::ScaleSightProcessor()
     passThrough = params.getRawParameterValue (passThroughId);
     for (auto& ch : snappedTo)
         ch.fill (-1);
+    loadSavedDefault();
     lastTickMs = juce::Time::getMillisecondCounterHiRes();
     startTimerHz (30);
 }
@@ -421,6 +423,82 @@ void ScaleSightProcessor::publishInfo()
 }
 
 //==============================================================================
+juce::File ScaleSightProcessor::defaultsFile()
+{
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+               .getChildFile ("ScaleSight").getChildFile ("default-settings.xml");
+}
+
+bool ScaleSightProcessor::hasSavedDefault()
+{
+    return defaultsFile().existsAsFile();
+}
+
+bool ScaleSightProcessor::isPersonalSetting (const juce::String& id)
+{
+    // not part of "my default": the scale picked for one song, and read-only info
+    for (auto* skip : { scaleRootId, scaleTypeId, octaveShiftId, "key", "mode", "chordRoot", "chordType" })
+        if (id == skip)
+            return false;
+    return true;
+}
+
+bool ScaleSightProcessor::saveAsDefault()
+{
+    juce::XmlElement xml ("ScaleSightDefault");
+    xml.setAttribute ("version", 1);
+    xml.setAttribute ("width", editorWidth);
+
+    juce::StringArray colourText;
+    for (auto c : colours)
+        colourText.add (c.toString());
+    xml.setAttribute ("colours", colourText.joinIntoString (","));
+
+    for (auto* p : getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p))
+            if (isPersonalSetting (ranged->getParameterID()))
+            {
+                auto* e = xml.createNewChildElement ("setting");
+                e->setAttribute ("id", ranged->getParameterID());
+                e->setAttribute ("value", ranged->convertFrom0to1 (ranged->getValue()));
+            }
+
+    const auto file = defaultsFile();
+    file.getParentDirectory().createDirectory();
+    return xml.writeTo (file);
+}
+
+void ScaleSightProcessor::loadSavedDefault()
+{
+    const auto xml = juce::XmlDocument::parse (defaultsFile());
+    if (xml == nullptr || ! xml->hasTagName ("ScaleSightDefault"))
+        return;
+
+    editorWidth = xml->getIntAttribute ("width", editorWidth);
+
+    const auto colourText = juce::StringArray::fromTokens (xml->getStringAttribute ("colours"), ",", {});
+    for (int i = 0; i < juce::jmin ((int) numColours, colourText.size()); ++i)
+        colours[(size_t) i] = juce::Colour::fromString (colourText[i]);
+
+    for (auto* e : xml->getChildWithTagNameIterator ("setting"))
+    {
+        const auto id = e->getStringAttribute ("id");
+        if (isPersonalSetting (id) && params.getParameter (id) != nullptr)
+            setParam (params, id.toRawUTF8(), (float) e->getDoubleAttribute ("value"));
+    }
+}
+
+void ScaleSightProcessor::resetToFactory()
+{
+    defaultsFile().deleteFile();
+    colours = defaultColours();
+    for (auto* p : getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p))
+            if (isPersonalSetting (ranged->getParameterID()))
+                ranged->setValueNotifyingHost (ranged->getDefaultValue());
+    editorWidth = 780;
+}
+
 void ScaleSightProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
     auto state = params.copyState();

@@ -14,6 +14,7 @@ public:
     void setChords (const juce::StringArray& names, int selected);
 
     std::function<void (int index)> onClick;
+    std::function<void (int index)> onRightClick;   // "make this home"
 
     void paint (juce::Graphics&) override;
     void mouseMove (const juce::MouseEvent&) override;

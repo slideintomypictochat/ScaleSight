@@ -39,7 +39,20 @@ that FL has loaded. Reopen your project afterwards and the new version is loaded
 
 ## Using ScaleSight
 
-- **Chord** (big, top left): the chord you're holding, e.g. `Am7`, `C/E` (inversions show the bass note
+- **Compact view** (the default): the chord and the notes you hold in the top bar, the scale shown
+  (click it to pick another or follow the best match), **Home**, **Follow chord**, the MIDI light,
+  Freeze and Settings; then the **Next** row and the keyboard. Untick *Compact mode* in Settings for
+  the full view below.
+- **Next** row: chords to try next. Grey ones stay in the scale, yellow ones leave it for tension
+  (a half step above home that slides back down, a lead-in chord, the same shape a step down), green ⌂
+  goes home. Hover one to see it on the keys; click it to hear it.
+- **Way back**: on a chord outside the scale, the row shows how to get home. Purple tags on your keys
+  (e.g. **→E** on F) show where each outside note goes; purple bars mark where they land.
+- **Home**: the chord you keep coming back to, worked out as you play. Click it to pick one yourself
+  (or right-click a Recent chord).
+- **Follow chord**: the green line shows a scale that suits each chord as you play it
+  (e.g. Fmaj7 → F Lydian), for songs that move between keys.
+- **Chord** (big, top left in the full view): the chord you're holding, e.g. `Am7`, `C/E` (inversions show the bass note
   after a slash), `Dm7/C`, `C5`. A dash means no recognisable chord: a single note, a bare interval or a
   cluster. The notes you hold are listed underneath. **SUSTAIN** lights up while the pedal is down;
   notes held by the pedal still count. After you let go, the last chord stays, dimmed.
@@ -54,15 +67,13 @@ that FL has loaded. Reopen your project afterwards and the new version is loaded
   D Dorian...) are told apart by which note feels like home: chords you hold longest, bass notes, and
   where you stop.
 - **Showing a scale on the keyboard**: click a row in the list (click it again to turn it off), or pick a
-  root and scale under **Scale**, or tick **Follow best match** to always show the top one. The scale's
-  notes are tinted green (its root a little stronger), and any note you play outside it lights up
-  **orange** (inside it, blue). Softer notes light up darker (velocity shading).
+  root and scale under **Scale**, or tick **Follow best match** (on by default) to always show the top
+  one. The scale's notes get a green line along the bottom (thicker on the root). Keys you hold are
+  filled with a white name tag: **orange** outside the scale, blue inside. Softer notes light up darker
+  (velocity shading).
 - **Yellow keys**: while you hold a chord, up to 3 notes outside the scale shown that still sound good over
   it (e.g. F# and G# over Am in C major). With no scale shown, yellow marks the chord's colour notes
   (9ths, 11ths, 13ths). To keep them after you let go, untick *Hide when you let go* in Settings.
-- **Purple bar on a key**: a note from the chord's secondary dominant, the 7th chord one step round the
-  circle of fifths (e.g. G# from E7 before Am). Play it just before the chord to lead into it. The chord
-  panel names it: *Lead-in: E7 → Am*.
 - **Hover a key** to see its name and what its colour means.
 - **Keys**: 1 to 7 octaves. With 1 octave, notes from every octave land on that octave. With 2 to 4
   octaves, the ‹ › arrows move the keyboard up or down. Octaves are numbered as in FL Studio
@@ -70,11 +81,12 @@ that FL has loaded. Reopen your project afterwards and the new version is loaded
 - **Size**: how tall the keys are (you can also drag the window taller or shorter).
 - **Snap**: moves notes you play outside the scale to the nearest scale note, in the MIDI ScaleSight
   sends out. Needs **MIDI thru** and a scale.
-- **MIDI thru** (pass-through): copies incoming MIDI to ScaleSight's MIDI output. Leave it off in the
-  Patcher setup below; turn it on for the MIDI-ports setup.
+- **MIDI thru** (pass-through, on by default): copies incoming MIDI to ScaleSight's MIDI output, so
+  Snap and clicked keys/chords reach your synth.
 - **Settings** (top): highlight strength and colours, key height, black key length, key labels
   (note names, scale degrees 1-7, or only C's), velocity shading, hide suggestions when you let go,
-  scale finder memory (10-60 s), window zoom (75-150%) and compact mode (keyboard only).
+  scale finder memory (10-60 s), window zoom (75-150%) and compact mode. **Save as my default** makes
+  new ScaleSight instances start with your settings; **Reset to factory** goes back to the originals.
 
 Note names use sharps or flats to suit the scale shown (Bb Major: flats; E Major: sharps).
 Everything you choose here, and the window size, is saved with your FL project.
