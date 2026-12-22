@@ -1,6 +1,9 @@
 #pragma once
 #include "PluginProcessor.h"
+#include "components/ChordBand.h"
 #include "components/ChordDisplay.h"
+#include "components/IconButton.h"
+#include "components/ScaleModes.h"
 #include "components/ChordIdeas.h"
 #include "components/ControlBar.h"
 #include "components/KeyboardView.h"
@@ -9,11 +12,14 @@
 #include "components/ScaleFinderPanel.h"
 #include "components/SettingsPanel.h"
 
-/*  ScaleSight's window. Compact mode (the default):
+/*  ScaleSight's window. Compact mode (the default, about 560 x 450):
 
-      header:   Em9  E G B D F#        [E Dorian v] [Home: Em9] [Follow chord] o [Freeze] [Settings]
-      moves:    Next:  [A  in key] [Bm  in key] [Fmaj7  half step above home...] [B7  lead-in...]
-      bottom:   the keyboard
+      header:   |||           SCALESIGHT 1.3                 o  (freeze) (settings)
+      modes:    Select Scale Method:  [Auto]  [Follow Chord]  [Manual], big icons,
+                "G# Minor 92% v" under Auto, the picked key under Manual
+      band:     ( Notes / Before  |  C#m7, [AUTO] G# Minor 92% swap  |  Home G#m )
+      moves:    Next  [D#m in key] [B in key] [Amaj7 half step above home] [D#7 lead-in] [G#m home]
+      bottom:   the keyboard (scale keys bright, the rest dimmed)
 
     Full view adds the chord card, chord ideas, the scale finder, Recent, the control bar and a legend:
 
@@ -74,7 +80,10 @@ private:
 
     void playChord (const std::vector<int>& pitchClasses);
     void showScaleMenu();
-    void showHomeMenu();
+    void showMatchesMenu (bool withAllKeys, juce::Rectangle<int> screenArea);
+    void showHomeMenu (juce::Rectangle<int> screenArea = {});
+    void setScaleMode (ScaleModes::Mode);
+    void swapRelative();
     void refreshPreview();
     std::vector<int> previewNotes (const scalesight::Chord&) const;
     void toggleFreeze();
@@ -101,6 +110,9 @@ private:
     juce::MidiKeyboardState keyboardState;   // what the keyboard draws: held notes + clicked keys
     KeyboardView keyboard { keyboardState };
     MovesBar movesBar;
+    ScaleModes modes;
+    ChordBand chordBand;
+    IconButton freezeIcon { "Freeze", IconButton::Icon::freeze }, settingsIcon { "Settings", IconButton::Icon::settings };
     juce::TextButton updateButton, freezeButton { "Freeze" }, settingsButton { "Settings" };
     juce::TextButton scaleButton, homeButton, followChordButton { "Follow chord" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> followChordAttachment;

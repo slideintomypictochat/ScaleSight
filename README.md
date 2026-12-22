@@ -39,10 +39,15 @@ that FL has loaded. Reopen your project afterwards and the new version is loaded
 
 ## Using ScaleSight
 
-- **Compact view** (the default): the chord and the notes you hold in the top bar, the scale shown
-  (click it to pick another or follow the best match), **Home**, **Follow chord**, the MIDI light,
-  Freeze and Settings; then the **Next** row and the keyboard. Untick *Compact mode* in Settings for
-  the full view below.
+- **Compact view** (the default, about 560 x 450):
+  - **Select Scale Method**: **Auto** follows what you play and shows the closest scale with its
+    match % (click it for the top 5); **Follow Chord** changes the scale with each chord;
+    **Manual** keeps the key you picked (click its name to pick another).
+  - **Chord box**: notes you hold and the chords before (left), the chord, scale and match % (middle;
+    ⇅ swaps to the relative scale), and Home (right; click to pick it).
+  - Then the **Next** row and a 2-octave keyboard. Scale keys are bright and labelled; the rest are
+    dimmed. The snowflake is Freeze, the cog is Settings. Untick *Compact mode* in Settings for the
+    full view below.
 - **Next** row: chords to try next. Grey ones stay in the scale, yellow ones leave it for tension
   (a half step above home that slides back down, a lead-in chord, the same shape a step down), green ⌂
   goes home. Hover one to see it on the keys; click it to hear it.

@@ -6,7 +6,7 @@
 /*  "Next:" the chords worth trying from where you are, or "Way back:" when you're outside the scale.
       grey   = stays in the scale
       yellow = leaves the scale (tension)
-      green  = home (with a house mark)
+      green  = home
     Hover a move to preview it on the keyboard; click it to hear it. */
 class MovesBar : public juce::Component,
                  public juce::SettableTooltipClient
@@ -43,5 +43,5 @@ private:
     bool isWayBack = false;
     juce::String empty;
     int hover = -1;
-    static constexpr float labelWidth = 74.0f, gap = 8.0f;
+    static constexpr float labelWidth = 66.0f, gap = 6.0f;
 };

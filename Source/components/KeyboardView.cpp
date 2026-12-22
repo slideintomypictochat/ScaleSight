@@ -30,7 +30,7 @@ KeyboardView::KeyboardView (juce::MidiKeyboardState& keyboardState)
     setWantsKeyboardFocus (false);       // leave the computer keyboard to FL Studio
     setMouseClickGrabsKeyboardFocus (false);
     setVelocity (0.8f, false);
-    setBlackNoteLengthProportion (0.62f);
+    setBlackNoteLengthProportion (0.6f);
 
     // The background shows through the gaps between keys.
     setColour (whiteNoteColourId, Theme::keyGap);
@@ -174,19 +174,21 @@ juce::Colour KeyboardView::fillFor (int note, bool isDown, bool isBlack) const
         return juce::Colour (0xff101010).interpolatedWith (c, 0.55f + 0.45f * v);
     }
 
-    const auto base = isBlack ? Theme::blackKey : Theme::whiteKey;
+    const auto bright = isBlack ? Theme::blackKey : Theme::whiteKey;
+    const auto dim = isBlack ? Theme::blackKeyDim : Theme::whiteKeyDim;
 
-    if (previewTint.contains (pc))
-        return base.interpolatedWith (look.suggestion, 0.45f);
+    // yellow: notes that sound good over the chord, and a previewed move's outside notes
+    const bool yellow = previewTint.contains (pc) || (! inScale && colourNotes.contains (pc));
+    if (yellow)
+    {
+        const float amount = previewTint.contains (pc) ? 0.6f : 0.35f + 0.6f * look.suggestStrength;
+        return (isBlack ? dim : bright).interpolatedWith (look.suggestion, juce::jlimit (0.0f, 0.9f, amount));
+    }
 
-    if (! inScale && colourNotes.contains (pc))
-        return base.interpolatedWith (look.suggestion, 0.06f + 0.5f * look.suggestStrength);
-
-    // the scale: a soft green tint, plus a line along the bottom (drawMarks)
-    if (inScale)
-        return base.interpolatedWith (look.scale, (isBlack ? 0.2f : 0.07f) + (isBlack ? 0.2f : 0.14f) * look.scaleStrength
-                                                  + (pc == scaleRoot ? 0.1f : 0.0f));
-    return base;
+    // the scale stays bright; everything else is dimmed (by the scale strength)
+    if (! hasScale || inScale)
+        return bright;
+    return bright.interpolatedWith (dim, juce::jlimit (0.2f, 1.0f, 0.35f + 0.65f * look.scaleStrength));
 }
 
 void KeyboardView::drawLabel (juce::Graphics& g, juce::Rectangle<float> keyArea, int note,
@@ -194,27 +196,22 @@ void KeyboardView::drawLabel (juce::Graphics& g, juce::Rectangle<float> keyArea,
 {
     const int pc = note % 12;
     const float w = keyArea.getWidth();
-    auto bottom = keyArea.withTrimmedBottom (7.0f);   // above the scale line
+    auto bottom = keyArea.withTrimmedBottom (isBlack ? 5.0f : 7.0f);
+    const float fontHeight = juce::jlimit (9.0f, 14.0f, w * (isBlack ? 0.6f : 0.42f));
 
-    // held keys: a bold name tag, and above it where the note goes on the way back home
+    // held keys: the name in bold white, and above it where the note goes on the way back home
     if (isDown)
     {
-        const juce::String name (scalesight::pitchClassName (note, spelling));
-        const float h = juce::jlimit (12.0f, 18.0f, w * (isBlack ? 0.75f : 0.62f));
-        const float tagW = juce::jmin (w - 2.0f, juce::jmax (h, (float) juce::GlyphArrangement::getStringWidthInt (Theme::boldFont (h * 0.78f), name) + 8.0f));
-        auto tag = bottom.removeFromBottom (h).withSizeKeepingCentre (tagW, h);
-        g.setColour (juce::Colours::black.withAlpha (0.25f));
-        g.fillRoundedRectangle (tag.translated (0.0f, 1.0f), h * 0.5f);
+        auto nameArea = bottom.removeFromBottom (fontHeight * 1.3f);
         g.setColour (juce::Colours::white);
-        g.fillRoundedRectangle (tag, h * 0.5f);
-        g.setColour (juce::Colour (0xff111111));
-        g.setFont (Theme::boldFont (h * 0.78f));
-        g.drawFittedText (name, tag.toNearestInt(), juce::Justification::centred, 1, 0.6f);
+        g.setFont (Theme::boldFont (fontHeight * 1.05f));
+        g.drawFittedText (scalesight::pitchClassName (note, spelling), nameArea.toNearestInt(),
+                          juce::Justification::centredBottom, 1, 0.6f);
 
         if (wayBackTo[(size_t) pc] >= 0)
         {
             const auto text = rightArrow + scalesight::pitchClassName (wayBackTo[(size_t) pc], spelling);
-            const float th = h * 0.85f;
+            const float th = fontHeight * 1.2f;
             const float tw = juce::jmin (w - 2.0f, (float) juce::GlyphArrangement::getStringWidthInt (Theme::boldFont (th * 0.75f), text) + 8.0f);
             auto backTag = bottom.withTrimmedBottom (3.0f).removeFromBottom (th).withSizeKeepingCentre (tw, th);
             g.setColour (Theme::approach);
@@ -226,19 +223,26 @@ void KeyboardView::drawLabel (juce::Graphics& g, juce::Rectangle<float> keyArea,
         return;
     }
 
+    // only the scale (and yellow keys) get labels, so they're what you read
+    const bool hasScale = ! scale.isEmpty();
+    const bool inScale = hasScale && scale.contains (pc);
+    const bool yellow = previewTint.contains (pc) || (! inScale && colourNotes.contains (pc));
+    if (hasScale && ! inScale && ! yellow)
+        return;
+
     juce::String text;
     switch (look.labels)
     {
         case Labels::noteNames:
-            text = pc == 0 ? juce::String (scalesight::noteName (note, spelling, getOctaveForMiddleC()))
-                           : juce::String (scalesight::pitchClassName (note, spelling));
+            text = (pc == 0 && ! isBlack) ? juce::String (scalesight::noteName (note, spelling, getOctaveForMiddleC()))
+                                          : juce::String (scalesight::pitchClassName (note, spelling));
             break;
 
         case Labels::scaleDegrees:
             if (degrees[(size_t) pc] > 0)
                 text = juce::String (degrees[(size_t) pc]);
-            else if (pc == 0 && scale.isEmpty())
-                text = scalesight::noteName (note, spelling, getOctaveForMiddleC());
+            else if (yellow || ! hasScale)
+                text = scalesight::pitchClassName (note, spelling);
             break;
 
         case Labels::onlyC:
@@ -250,22 +254,9 @@ void KeyboardView::drawLabel (juce::Graphics& g, juce::Rectangle<float> keyArea,
     if (text.isEmpty())
         return;
 
-    const float fontHeight = juce::jlimit (9.0f, 15.0f, w * (isBlack ? 0.7f : 0.55f));
-    auto labelArea = bottom.removeFromBottom (fontHeight * 1.4f).reduced (1.0f, 0.0f);
-
-    const bool tinted = fill != (isBlack ? Theme::blackKey : Theme::whiteKey);
-    juce::Colour ink = isBlack ? Theme::keyLabel.brighter (0.15f) : Theme::keyLabel;
-    if (tinted)
-        ink = fill.getPerceivedBrightness() > 0.55f ? juce::Colour (0xff3a3a3a) : juce::Colour (0xffe0e0e0);
-
-    // notes in the scale: bold and darker; notes outside it: fainter
-    const bool inScale = ! scale.isEmpty() && scale.contains (pc);
-    if (inScale && ! tinted)
-        ink = isBlack ? juce::Colour (0xffeaeaea) : juce::Colour (0xff2a2a2a);
-    else if (! scale.isEmpty() && ! tinted)
-        ink = ink.withMultipliedAlpha (0.55f);
-    const bool strong = inScale || (degrees[(size_t) pc] == 1 && look.labels == Labels::scaleDegrees);
-    g.setFont (strong ? Theme::boldFont (fontHeight) : Theme::smallFont().withHeight (fontHeight));
+    auto labelArea = bottom.removeFromBottom (fontHeight * 1.3f).reduced (1.0f, 0.0f);
+    const auto ink = fill.getPerceivedBrightness() > 0.5f ? Theme::keyLabel : juce::Colour (0xffeef1f4);
+    g.setFont (Theme::boldFont (fontHeight));
     g.setColour (ink);
     g.drawFittedText (text, labelArea.toNearestInt(), juce::Justification::centredBottom, 1, 0.6f);
 }
@@ -274,29 +265,19 @@ void KeyboardView::drawMarks (juce::Graphics& g, juce::Rectangle<float> keyArea,
 {
     const int pc = note % 12;
 
-    // the way back home: a purple bar where outside notes go (instead of the scale line)
+    // the way back home: a purple bar where outside notes go
     if (! isDown && landingNotes.contains (pc))
     {
         g.setColour (Theme::approach);
         g.fillRoundedRectangle (keyArea.reduced (keyArea.getWidth() * (isBlack ? 0.12f : 0.1f), 0.0f)
-                                       .removeFromBottom (8.0f).withTrimmedBottom (2.0f), 2.0f);
-    }
-    // the scale: a line along the bottom, thicker and brighter on the root
-    else if (! isDown && ! scale.isEmpty() && scale.contains (pc))
-    {
-        const bool root = pc == scaleRoot;
-        const float h = root ? 7.0f : 5.0f;
-        const float alpha = juce::jlimit (0.25f, 1.0f, 0.3f + 0.7f * look.scaleStrength + (root ? 0.15f : 0.0f));
-        g.setColour (look.scale.withAlpha (alpha));
-        g.fillRoundedRectangle (keyArea.reduced (keyArea.getWidth() * (isBlack ? 0.16f : 0.14f), 0.0f)
-                                       .removeFromBottom (h + 2.0f).withTrimmedBottom (2.0f), 1.5f);
+                                       .removeFromBottom (6.0f).withTrimmedBottom (1.0f), 2.0f);
     }
 
     // a previewed move
     if (previewKeys[(size_t) note])
     {
         juce::Path outline;
-        outline.addRoundedRectangle (keyArea.reduced (1.5f).withTrimmedTop (-2.0f), 2.5f);
+        outline.addRoundedRectangle (keyArea.reduced (2.0f).withTrimmedTop (-2.0f), 2.0f);
         juce::Path dashed;
         const float dashes[] { 4.0f, 3.0f };
         juce::PathStrokeType (2.0f).createDashedStroke (dashed, outline, dashes, 2);
@@ -309,10 +290,9 @@ void KeyboardView::drawWhiteNote (int note, juce::Graphics& g, juce::Rectangle<f
                                   bool isDown, bool, juce::Colour, juce::Colour)
 {
     const auto fill = fillFor (note, isDown, false);
-    const float gap = juce::jlimit (1.0f, 2.0f, area.getWidth() * 0.06f);
-    auto key = area.withTrimmedRight (gap).withTrimmedBottom (1.0f);
+    auto key = area.withTrimmedRight (1.0f);
 
-    g.setColour (fill);
+    g.setGradientFill (juce::ColourGradient::vertical (fill.darker (0.1f), key.getY(), fill.brighter (0.03f), key.getBottom()));
     g.fillRoundedRectangle (key.withTrimmedTop (-3.0f), 2.0f);   // square top, rounded bottom
 
     drawMarks (g, key, note, false, isDown);
@@ -326,9 +306,9 @@ void KeyboardView::drawBlackNote (int note, juce::Graphics& g, juce::Rectangle<f
     auto key = area.withTrimmedTop (-3.0f);
 
     g.setColour (Theme::blackKeyEdge);
-    g.fillRoundedRectangle (key, 2.5f);
-    g.setColour (fill);
-    g.fillRoundedRectangle (key.reduced (1.0f), 2.0f);
+    g.fillRoundedRectangle (key, 2.0f);
+    g.setGradientFill (juce::ColourGradient::vertical (fill, key.getY(), fill.brighter (0.12f), key.getBottom()));
+    g.fillRoundedRectangle (key.reduced (1.0f, 0.0f).withTrimmedBottom (1.0f), 1.5f);
 
     drawMarks (g, area, note, true, isDown);
     drawLabel (g, area, note, true, isDown, fill);

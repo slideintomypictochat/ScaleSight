@@ -40,7 +40,8 @@ public:
         slider (P::scaleStrengthId, "Scale strength", "%");
         slider (P::suggestStrengthId, "Suggestion strength", "%");
         for (int i = 0; i < P::numColours; ++i)
-            swatch (i);
+            if (i != P::scaleColour)   // the scale is shown by bright keys now, not a colour
+                swatch (i);
         resetColours.setButtonText ("Reset colours");
         resetColours.onClick = [this]
         {

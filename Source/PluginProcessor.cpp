@@ -95,9 +95,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout ScaleSightProcessor::createL
     layout.add (makeSetting (scaleTypeId, "Scale", scales, 0));
     layout.add (makeToggle (followBestId, "Follow best match", true));
     layout.add (makeSetting (octavesId, "Keyboard size", { "1 octave", "2 octaves", "3 octaves", "4 octaves",
-                                                           "5 octaves", "6 octaves", "7 octaves" }, 3));
+                                                           "5 octaves", "6 octaves", "7 octaves" }, 1));
     layout.add (makeNumber (octaveShiftId, "Octave shift", -3, 3, 0, ""));
-    layout.add (makeNumber (keyHeightId, "Key height", 110, 300, 150, "px"));
+    layout.add (makeNumber (keyHeightId, "Key height", 110, 300, 120, "px"));
     layout.add (makeNumber (blackKeyLenId, "Black key length", 45, 75, 62, "%"));
     layout.add (makeNumber (scaleStrengthId, "Scale strength", 0, 100, 75, "%"));
     layout.add (makeNumber (suggestStrengthId, "Suggestion strength", 0, 100, 30, "%"));
@@ -496,7 +496,7 @@ void ScaleSightProcessor::resetToFactory()
         if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p))
             if (isPersonalSetting (ranged->getParameterID()))
                 ranged->setValueNotifyingHost (ranged->getDefaultValue());
-    editorWidth = 780;
+    editorWidth = 560;
 }
 
 void ScaleSightProcessor::getStateInformation (juce::MemoryBlock& dest)

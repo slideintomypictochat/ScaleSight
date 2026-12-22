@@ -11,7 +11,9 @@ namespace
 {
     constexpr int headerHeight = 56;
     constexpr int middleHeight = 228, ideasHeight = 46, recentHeight = 30, controlsHeight = 40, legendHeight = 30;
-    constexpr int compactHeaderHeight = 46, movesHeight = 44;
+    constexpr int movesHeight = 44;
+    // compact window
+    constexpr int compactHeaderHeight = 40, captionHeight = 22, modesHeight = 122, bandHeight = 100, nextHeight = 54;
     constexpr int margin = 20;
     constexpr int maxSuggestions = 3;   // the strongest few, so the keyboard doesn't flood with yellow
 
@@ -24,6 +26,9 @@ namespace
     }
 
     juce::String utf8 (const std::string& s)   { return juce::String (juce::CharPointer_UTF8 (s.c_str())); }
+
+    /** "G# Natural Minor" -> "G# Minor", for the small window. */
+    juce::String shortScale (const juce::String& s)   { return s.replace (" Natural Minor", " Minor"); }
 
     const juce::String arrow (juce::CharPointer_UTF8 (" \xe2\x86\x92 "));
 }
@@ -52,7 +57,8 @@ ScaleSightEditor::ScaleSightEditor (ScaleSightProcessor& p)
     for (auto* c : std::initializer_list<juce::Component*> { &chordDisplay, &chordIdeas, &finder, &recentChords,
                                                             &controls, &keyboard, &updateButton, &freezeButton,
                                                             &settingsButton, &movesBar, &scaleButton, &homeButton,
-                                                            &followChordButton })
+                                                            &followChordButton, &modes, &chordBand, &freezeIcon,
+                                                            &settingsIcon })
         content.addAndMakeVisible (c);
     content.addChildComponent (settings);
 
@@ -118,8 +124,20 @@ ScaleSightEditor::ScaleSightEditor (ScaleSightProcessor& p)
 
     freezeButton.setTooltip ("Keep the current chord and its suggestions on screen while you try notes.");
     freezeButton.onClick = [this] { toggleFreeze(); };
+    freezeIcon.setTooltip (freezeButton.getTooltip());
+    freezeIcon.onClick = [this] { toggleFreeze(); };
     settingsButton.setTooltip ("Colours, key size, labels, zoom and more.");
     settingsButton.onClick = [this] { toggleSettings(); };
+    settingsIcon.setTooltip (settingsButton.getTooltip());
+    settingsIcon.onClick = [this] { toggleSettings(); };
+
+    modes.onMode = [this] (ScaleModes::Mode m) { setScaleMode (m); };
+    modes.onMenu = [this] (ScaleModes::Mode m, juce::Rectangle<int> area)
+    {
+        showMatchesMenu (m == ScaleModes::Mode::manual, area);
+    };
+    chordBand.onHome = [this] (juce::Rectangle<int> area) { showHomeMenu (area); };
+    chordBand.onSwap = [this] { swapRelative(); };
     settings.onClose = [this] { toggleSettings(); };
 
     keyboardState.addListener (this);
@@ -156,7 +174,7 @@ ScaleSightEditor::~ScaleSightEditor()
 int ScaleSightEditor::fixedHeight() const
 {
     if (compact)
-        return compactHeaderHeight + 6 + movesHeight + 6 + 10;
+        return compactHeaderHeight + captionHeight + modesHeight + bandHeight + nextHeight;
 
     return headerHeight + 14 + middleHeight + 8 + movesHeight + 6 + recentHeight + 8 + controlsHeight + 8   // above the keyboard
          + legendHeight + 6;                                                                                  // below it
@@ -164,7 +182,7 @@ int ScaleSightEditor::fixedHeight() const
 
 int ScaleSightEditor::minWidth() const
 {
-    return compact ? 680 : 960;
+    return compact ? 520 : 960;
 }
 
 void ScaleSightEditor::applyWindowSize()
@@ -206,6 +224,42 @@ void ScaleSightEditor::resized()
 
 void ScaleSightEditor::layoutContent()
 {
+    for (auto* c : std::initializer_list<juce::Component*> { &modes, &chordBand, &freezeIcon, &settingsIcon })
+        c->setVisible (compact);
+    for (auto* c : std::initializer_list<juce::Component*> { &freezeButton, &settingsButton, &homeButton, &followChordButton })
+        c->setVisible (! compact);
+    scaleButton.setVisible (false);
+
+    if (compact)
+    {
+        auto area = content.getLocalBounds();
+        auto header = area.removeFromTop (compactHeaderHeight).reduced (10, 6);
+        settingsIcon.setBounds (header.removeFromRight (28));
+        header.removeFromRight (4);
+        freezeIcon.setBounds (header.removeFromRight (28));
+
+        const auto st = proc.updater->getSnapshot().state;
+        const bool showUpdate = st == Updater::State::updateAvailable || st == Updater::State::downloading
+                             || st == Updater::State::installerStarted || st == Updater::State::failed;
+        updateButton.setVisible (showUpdate);
+        if (showUpdate)
+            updateButton.setBounds (header.withTrimmedLeft (34).removeFromLeft (120).reduced (0, 2));
+        compactTextArea = {};
+
+        area.removeFromTop (captionHeight);
+        modes.setBounds (area.removeFromTop (modesHeight).withTrimmedTop (5).withTrimmedBottom (6));
+        chordBand.setBounds (area.removeFromTop (bandHeight));
+        movesBar.setBounds (area.removeFromTop (nextHeight).reduced (12, 9));
+        keyboard.setBounds (area);
+        legendArea = {};
+
+        settings.setBounds (content.getLocalBounds().withTrimmedTop (compactHeaderHeight + 1)
+                                                    .removeFromRight (juce::jmin (SettingsPanel::panelWidth, content.getWidth())));
+        for (auto* c : std::initializer_list<juce::Component*> { &chordDisplay, &chordIdeas, &finder, &recentChords, &controls })
+            c->setVisible (false);
+        return;
+    }
+
     auto area = content.getLocalBounds();
     const int top = compact ? compactHeaderHeight : headerHeight;
 
@@ -379,6 +433,7 @@ void ScaleSightEditor::refreshFreezeButton()
     freezeButton.setColour (juce::TextButton::buttonColourId, on ? Theme::accent : Theme::panel);
     freezeButton.setColour (juce::TextButton::textColourOffId, on ? Theme::background : Theme::text);
     freezeButton.setButtonText (on ? "Frozen" : "Freeze");
+    freezeIcon.setToggleState (on, juce::dontSendNotification);
 }
 
 void ScaleSightEditor::toggleSettings()
@@ -387,6 +442,7 @@ void ScaleSightEditor::toggleSettings()
     if (settings.isVisible())
         settings.toFront (false);
     settingsButton.setColour (juce::TextButton::buttonColourId, settings.isVisible() ? Theme::panelHover : Theme::panel);
+    settingsIcon.setToggleState (settings.isVisible(), juce::dontSendNotification);
 }
 
 void ScaleSightEditor::syncKeyboard()
@@ -593,6 +649,68 @@ void ScaleSightEditor::refreshAnalysis()
                              homeName.isNotEmpty() ? "Home: " + homeName : juce::String(), dimmed, frozenChord.has_value());
 
     const auto notesText = names.joinIntoString ("  ");
+
+    // compact: the scale method panel and the wide chord box
+    {
+        const auto mode = followChord ? ScaleModes::Mode::followChord
+                        : following   ? ScaleModes::Mode::autoScale
+                                      : ScaleModes::Mode::manual;
+        juce::String autoName;
+        int autoPct = -1;
+        if (! r.matches.empty())
+        {
+            autoName = shortScale (utf8 (scalesight::scaleName (r.matches.front().root, r.matches.front().type)));
+            autoPct = r.matches.front().percent;
+        }
+        const int manualRoot = juce::roundToInt (proc.setting (P::scaleRootId)) - 1;
+        const auto manualType = (scalesight::ScaleType) juce::jlimit (0, scalesight::numScaleTypes - 1,
+                                                                      juce::roundToInt (proc.setting (P::scaleTypeId)));
+        modes.setState (mode, autoName, autoPct,
+                        manualRoot >= 0 ? shortScale (utf8 (scalesight::scaleName (manualRoot, manualType))) : juce::String());
+
+        ChordBand::Content band;
+        band.notes = names.joinIntoString (" ");
+        if (names.isEmpty() && onChord)
+        {
+            juce::StringArray chordNotes;
+            const auto tones = scalesight::chordType (onChord->type).tones.transposed (onChord->root);
+            for (int i = 0; i < 12; ++i)
+            {
+                const int pc = (onChord->root + i) % 12;
+                if (tones.contains (pc))
+                    chordNotes.add (scalesight::pitchClassName (pc, spelling));
+            }
+            band.notes = chordNotes.joinIntoString (" ");
+        }
+
+        // the chords before the one shown
+        {
+            std::vector<scalesight::Chord> before (r.recentChords.begin(), r.recentChords.end());
+            int end = viewedRecent >= 0 ? viewedRecent : (int) before.size();
+            if (viewedRecent < 0 && onChord && ! before.empty() && before.back().root == onChord->root && before.back().type == onChord->type)
+                --end;
+            juce::StringArray b;
+            for (int i = juce::jmax (0, end - 2); i < end; ++i)
+                b.add (utf8 (before[(size_t) i].name (spelling)));
+            band.before = b.joinIntoString (juce::String (juce::CharPointer_UTF8 ("  \xe2\x80\xba  ")));
+        }
+
+        band.chord = chordName;
+        band.dimmed = dimmed;
+        band.frozen = frozenChord.has_value();
+        band.sustain = r.sustain;
+        band.tag = mode == ScaleModes::Mode::autoScale ? "AUTO" : mode == ScaleModes::Mode::followChord ? "CHORD" : "MANUAL";
+        band.scale = hasShown ? shortScale (shownName) : juce::String ("No scale");
+        if (hasShown && ! followChord)
+            for (const auto& m : r.matches)
+                if (m.root == shownRoot && m.type == shownType)
+                    band.percent = m.percent;
+        band.canSwap = ! followChord && song && (song->type == scalesight::ScaleType::major
+                                                 || song->type == scalesight::ScaleType::naturalMinor);
+        band.home = homeName;
+        band.homeHint = r.homePinned ? "picked by you" : (homeName.isNotEmpty() ? "worked out as you play" : "play a few chords");
+        chordBand.setContent (band);
+    }
     if (compact && (chordName != compactChord || notesText != compactNotes))
     {
         compactChord = chordName;
@@ -713,7 +831,135 @@ void ScaleSightEditor::showScaleMenu()
     });
 }
 
-void ScaleSightEditor::showHomeMenu()
+namespace
+{
+    /** A row in the scale menus: name, match %, and a bar. */
+    struct MatchItem : juce::PopupMenu::CustomComponent
+    {
+        MatchItem (juce::String n, int p, bool shown) : name (std::move (n)), percent (p), isShown (shown) {}
+
+        void getIdealSize (int& w, int& h) override   { w = 240; h = 34; }
+
+        void paint (juce::Graphics& g) override
+        {
+            auto r = getLocalBounds().reduced (12, 5);
+            if (isItemHighlighted())
+                g.fillAll (Theme::panelHover);
+            auto top = r.removeFromTop (16);
+            g.setColour (isShown ? Theme::scaleTint : Theme::text);
+            g.setFont (isShown ? Theme::boldFont (13.0f) : Theme::smallFont());
+            g.drawText (name, top, juce::Justification::centredLeft, true);
+            g.drawText (juce::String (percent) + "%", top, juce::Justification::centredRight, false);
+            auto bar = r.withTrimmedTop (5).removeFromTop (3).toFloat();
+            g.setColour (Theme::outline);
+            g.fillRoundedRectangle (bar, 1.5f);
+            g.setColour (isShown ? Theme::scaleTint : Theme::accent);
+            g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * (float) juce::jlimit (0, 100, percent) / 100.0f), 1.5f);
+        }
+
+        juce::String name;
+        int percent;
+        bool isShown;
+    };
+}
+
+void ScaleSightEditor::setScaleMode (ScaleModes::Mode m)
+{
+    const auto best = proc.analysis.result().matches;
+    switch (m)
+    {
+        case ScaleModes::Mode::autoScale:
+            proc.changeSetting (P::followChordId, 0.0f);
+            proc.changeSetting (P::followBestId, 1.0f);
+            break;
+
+        case ScaleModes::Mode::followChord:
+            if (! proc.currentScale())
+                proc.changeSetting (P::followBestId, 1.0f);
+            proc.changeSetting (P::followChordId, 1.0f);
+            break;
+
+        case ScaleModes::Mode::manual:
+        {
+            proc.changeSetting (P::followChordId, 0.0f);
+            const int manualRoot = juce::roundToInt (proc.setting (P::scaleRootId)) - 1;
+            if (manualRoot < 0 && ! best.empty())
+                proc.chooseScale (best.front().root, best.front().type);   // keep what Auto found
+            else
+                proc.changeSetting (P::followBestId, 0.0f);
+            break;
+        }
+    }
+    refreshAnalysis();
+}
+
+void ScaleSightEditor::swapRelative()
+{
+    const auto song = proc.currentScale();
+    if (! song)
+        return;
+    if (song->type == scalesight::ScaleType::major)
+        proc.chooseScale ((song->root + 9) % 12, scalesight::ScaleType::naturalMinor);
+    else if (song->type == scalesight::ScaleType::naturalMinor)
+        proc.chooseScale ((song->root + 3) % 12, scalesight::ScaleType::major);
+    proc.changeSetting (P::followChordId, 0.0f);
+    refreshAnalysis();
+}
+
+void ScaleSightEditor::showMatchesMenu (bool withAllKeys, juce::Rectangle<int> screenArea)
+{
+    const auto matches = proc.analysis.result().matches;
+    const auto song = proc.currentScale();
+
+    juce::PopupMenu menu;
+    menu.addSectionHeader ("Fits what you played");
+    for (int i = 0; i < (int) matches.size(); ++i)
+    {
+        const auto& m = matches[(size_t) i];
+        const bool shown = song && song->root == m.root && song->type == m.type;
+        menu.addCustomItem (10 + i, std::make_unique<MatchItem> (utf8 (scalesight::scaleName (m.root, m.type)), m.percent, shown),
+                            nullptr, "Lock this scale (Manual)");
+    }
+    if (matches.empty())
+        menu.addItem (1, "(play a few notes first)", false);
+
+    if (withAllKeys)
+    {
+        menu.addSeparator();
+        menu.addSectionHeader ("Pick a key");
+        for (int root = 0; root < 12; ++root)
+        {
+            juce::PopupMenu sub;
+            for (int t = 0; t < scalesight::numScaleTypes; ++t)
+            {
+                const bool ticked = song && ! proc.isOn (P::followBestId) && song->root == root && (int) song->type == t;
+                sub.addItem (100 + root * 20 + t, scalesight::scaleInfo (t).name, true, ticked);
+            }
+            menu.addSubMenu (scalesight::pitchClassName (root, scalesight::spellingForRoot (root)), sub);
+        }
+        menu.addSeparator();
+        menu.addItem (2, "No scale");
+    }
+
+    juce::Component::SafePointer<ScaleSightEditor> safeThis (this);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (screenArea).withMinimumWidth (240),
+                        [safeThis, matches] (int result)
+    {
+        if (safeThis == nullptr || result == 0)
+            return;
+        auto& p = safeThis->proc;
+        if (result == 2)
+            p.chooseScale (-1, scalesight::ScaleType::major);
+        else if (result >= 100)
+            p.chooseScale ((result - 100) / 20, (scalesight::ScaleType) ((result - 100) % 20));
+        else if (result >= 10 && result - 10 < (int) matches.size())
+            p.chooseScale (matches[(size_t) (result - 10)].root, matches[(size_t) (result - 10)].type);
+        p.changeSetting (P::followChordId, 0.0f);
+        safeThis->refreshAnalysis();
+    });
+}
+
+void ScaleSightEditor::showHomeMenu (juce::Rectangle<int> screenArea)
 {
     const auto& r = proc.analysis.result();
     const auto spelling = proc.currentSpelling();
@@ -733,7 +979,9 @@ void ScaleSightEditor::showHomeMenu()
         menu.addItem (2, "(play some chords first)", false);
 
     juce::Component::SafePointer<ScaleSightEditor> safeThis (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&homeButton), [safeThis, choices] (int result)
+    auto options = juce::PopupMenu::Options();
+    options = screenArea.isEmpty() ? options.withTargetComponent (&homeButton) : options.withTargetScreenArea (screenArea);
+    menu.showMenuAsync (options, [safeThis, choices] (int result)
     {
         if (safeThis == nullptr || result == 0)
             return;
@@ -766,7 +1014,7 @@ void ScaleSightEditor::refreshMidiLight()
     lastNoteOnTotal = total;
 
     if (! juce::exactlyEqual (activity, before))
-        content.repaint (0, 0, content.getWidth(), headerHeight);
+        content.repaint (0, 0, content.getWidth(), compact ? compactHeaderHeight : headerHeight);
 }
 
 //==============================================================================
@@ -856,6 +1104,55 @@ void ScaleSightEditor::paintContent (juce::Graphics& g)
 {
     g.fillAll (Theme::background);
 
+    if (compact)
+    {
+        const int w = content.getWidth();
+        auto header = juce::Rectangle<int> (0, 0, w, compactHeaderHeight);
+        g.setColour (Theme::header);
+        g.fillRect (header);
+        g.setColour (Theme::divider);
+        g.fillRect (0, compactHeaderHeight - 1, w, 1);
+
+        // the mark: four bars
+        g.setColour (Theme::scaleTint);
+        const float bx = 14.0f, cy = (float) compactHeaderHeight * 0.5f;
+        const float heights[] { 12.0f, 18.0f, 8.0f, 14.0f };
+        for (int i = 0; i < 4; ++i)
+            g.fillRoundedRectangle (bx + (float) i * 5.0f, cy - heights[i] * 0.5f, 3.0f, heights[i], 1.0f);
+
+        // the title, centred and widely spaced
+        auto titleFont = Theme::bodyFont().withHeight (17.0f).withExtraKerningFactor (0.16f);
+        auto versionFont = Theme::bodyFont().withHeight (17.0f);
+        const juce::String title ("SCALESIGHT"), version (" " + Updater::currentVersion().upToLastOccurrenceOf (".", false, false));
+        const int tw = juce::GlyphArrangement::getStringWidthInt (titleFont, title);
+        const int vw = juce::GlyphArrangement::getStringWidthInt (versionFont, version);
+        auto t = header.withSizeKeepingCentre (tw + vw + 4, compactHeaderHeight);
+        g.setColour (juce::Colour (0xffe9edf2));
+        g.setFont (titleFont);
+        g.drawText (title, t.removeFromLeft (tw + 2), juce::Justification::centredLeft, false);
+        g.setColour (Theme::accent);
+        g.setFont (versionFont);
+        g.drawText (version, t, juce::Justification::centredLeft, false);
+
+        // MIDI light, left of the icons
+        const auto dot = juce::Rectangle<float> ((float) freezeIcon.getX() - 16.0f, cy - 4.0f, 8.0f, 8.0f);
+        g.setColour (Theme::outline);
+        g.fillEllipse (dot);
+        g.setColour (proc.colours[P::playingColour].withAlpha (activity));
+        g.fillEllipse (dot);
+
+        g.setColour (Theme::textDim);
+        g.setFont (Theme::smallFont().withHeight (11.5f));
+        g.drawText ("Select Scale Method", juce::Rectangle<int> (0, compactHeaderHeight, w, captionHeight),
+                    juce::Justification::centredBottom, false);
+
+        // the Next row's strip and its dividers
+        const auto next = movesBar.getBounds().expanded (12, 9);
+        g.setColour (Theme::divider);
+        g.fillRect (0, next.getBottom() - 1, w, 1);
+        return;
+    }
+
     const int top = compact ? compactHeaderHeight : headerHeight;
     auto header = juce::Rectangle<int> (0, 0, content.getWidth(), top).reduced (compact ? 12 : margin, 0);
 
@@ -930,7 +1227,7 @@ void ScaleSightEditor::paintContent (juce::Graphics& g)
     const float suggestStrength = proc.setting (P::suggestStrengthId) / 100.0f;
     const bool hasScale = proc.currentScale().has_value();
     if (hasScale)
-        item (proc.colours[P::scaleColour], "In the scale", true);
+        item (Theme::whiteKey, "In the scale (bright keys)", false);
     item (proc.colours[P::playingColour], "Playing", false);
     if (hasScale)
         item (proc.colours[P::outsideColour], "Playing, outside the scale", false);

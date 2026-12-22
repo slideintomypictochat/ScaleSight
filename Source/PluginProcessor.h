@@ -118,7 +118,7 @@ public:
     static bool hasSavedDefault();
 
     /** Window size, saved with the project. UI thread only. */
-    int editorWidth = 780, editorHeight = 300;
+    int editorWidth = 560, editorHeight = 450;
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();

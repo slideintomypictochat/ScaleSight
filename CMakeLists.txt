@@ -70,6 +70,8 @@ target_sources(ScaleSight PRIVATE
     Source/components/ControlBar.cpp
     Source/components/KeyboardView.cpp
     Source/components/MovesBar.cpp
+    Source/components/ScaleModes.cpp
+    Source/components/ChordBand.cpp
     Source/components/RecentChords.cpp
     Source/components/ScaleFinderPanel.cpp
     Source/components/SettingsPanel.cpp)

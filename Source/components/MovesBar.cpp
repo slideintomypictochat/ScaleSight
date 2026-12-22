@@ -3,8 +3,7 @@
 
 namespace
 {
-    const juce::String house (juce::CharPointer_UTF8 ("\xe2\x8c\x82 "));   // ⌂
-    constexpr float maxChipWidth = 190.0f;
+    constexpr float maxChipWidth = 220.0f;
 }
 
 MovesBar::MovesBar()
@@ -31,7 +30,7 @@ juce::Rectangle<float> MovesBar::chip (int index) const
     const int n = juce::jmax (1, (int) items.size());
     const float room = (float) getWidth() - labelWidth;
     const float w = juce::jmin (maxChipWidth, (room - gap * (float) (n - 1)) / (float) n);
-    return { labelWidth + (float) index * (w + gap), 2.0f, w, (float) getHeight() - 4.0f };
+    return { labelWidth + (float) index * (w + gap), 1.0f, w, (float) getHeight() - 2.0f };
 }
 
 int MovesBar::chipAt (juce::Point<int> p) const
@@ -45,8 +44,8 @@ int MovesBar::chipAt (juce::Point<int> p) const
 void MovesBar::paint (juce::Graphics& g)
 {
     g.setColour (Theme::textDim);
-    g.setFont (Theme::smallFont());
-    g.drawText (isWayBack ? "Way back:" : "Next:", juce::Rectangle<float> (0.0f, 0.0f, labelWidth, (float) getHeight()),
+    g.setFont (Theme::smallFont().withHeight (12.0f));
+    g.drawText (isWayBack ? "Way back" : "Next", juce::Rectangle<float> (0.0f, 0.0f, labelWidth, (float) getHeight()),
                 juce::Justification::centredLeft);
 
     if (items.empty())
@@ -59,26 +58,22 @@ void MovesBar::paint (juce::Graphics& g)
     {
         const auto& item = items[(size_t) i];
         const auto r = chip (i);
-        const auto accent = item.kind == Item::Kind::tension ? Theme::colourNote
-                          : item.kind == Item::Kind::home    ? Theme::scaleTint
-                                                             : Theme::outline;
+        const bool over = i == hover;
 
-        g.setColour (i == hover ? Theme::panelHover.brighter (0.08f) : Theme::panelHover);
-        g.fillRoundedRectangle (r, 6.0f);
-        g.setColour (item.kind == Item::Kind::inKey ? accent : accent.withAlpha (0.65f));
-        g.drawRoundedRectangle (r.reduced (0.5f), 6.0f, 1.0f);
+        g.setColour (over ? Theme::chip.brighter (0.1f) : Theme::chip);
+        g.fillRoundedRectangle (r, 3.0f);
+        g.setColour (over ? Theme::chipEdge.brighter (0.25f) : Theme::chipEdge);
+        g.drawRoundedRectangle (r.reduced (0.5f), 3.0f, 1.0f);
 
-        auto text = r.reduced (10.0f, 3.0f);
-        const auto nameColour = item.kind == Item::Kind::tension ? Theme::colourNote.brighter (0.2f)
-                              : item.kind == Item::Kind::home    ? Theme::scaleTint
-                                                                 : Theme::text;
-        g.setColour (nameColour);
-        g.setFont (Theme::boldFont (14.0f));
-        g.drawFittedText ((item.kind == Item::Kind::home ? house : juce::String()) + item.name,
-                          text.removeFromTop (text.getHeight() * 0.55f).toNearestInt(), juce::Justification::bottomLeft, 1, 0.8f);
+        auto text = r.reduced (6.0f, 3.0f);
+        g.setColour (item.kind == Item::Kind::tension ? Theme::colourNote
+                   : item.kind == Item::Kind::home    ? Theme::scaleTint
+                                                      : Theme::text);
+        g.setFont (Theme::boldFont (13.5f));
+        g.drawFittedText (item.name, text.removeFromTop (text.getHeight() * 0.55f).toNearestInt(), juce::Justification::centredBottom, 1, 0.8f);
         g.setColour (Theme::textDim);
-        g.setFont (Theme::smallFont().withHeight (11.0f));
-        g.drawFittedText (item.description, text.toNearestInt(), juce::Justification::topLeft, 1, 0.7f);
+        g.setFont (Theme::smallFont().withHeight (10.5f));
+        g.drawFittedText (item.description, text.toNearestInt(), juce::Justification::centredTop, 1, 0.7f);
     }
 }
 
