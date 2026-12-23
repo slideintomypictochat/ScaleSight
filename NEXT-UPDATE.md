@@ -18,7 +18,13 @@ Everything that was on the list:
 - Extras: scale degrees, Recent chords strip, compact mode, hover info, Snap to scale, chord ideas row,
   Freeze, memory slider, zoom, velocity shading.
 
-## Built for v1.3.0 (on the branch, NOT released yet)
+## Built for v1.3.1 (on the branch, NOT released yet)
+
+1.3.0 was never released; it becomes 1.3.1 with these fixes (see release-notes/v1.3.1.md):
+- JUCE 9 (software renderer under Wine: fixes the grey window in FL Studio on Linux).
+- Static MSVC runtime (/MT): no MSVCP140/VCRUNTIME140 needed.
+- Audio input + pass-through (no more silent output); read-only info params; preset named "Default".
+- Passes pluginval at strictness 10 (Linux build).
 
 Everything below is built. Waiting for Malachi to test and say "release".
 

@@ -28,7 +28,7 @@ that FL has loaded. Reopen your project afterwards and the new version is loaded
 
 | Path | What it is |
 |---|---|
-| `CMakeLists.txt` | The build recipe. Downloads JUCE 8 (the plugin framework) and Catch2 (tests) automatically. |
+| `CMakeLists.txt` | The build recipe. Downloads JUCE 9 (the plugin framework) and Catch2 (tests) automatically. |
 | `core/` | The music theory in plain C++ with no JUCE: note names (`PitchClass`), `ChordDetector`, `ScaleLibrary`, `KeyFinder`, `Suggestions` (yellow and purple notes), and `Version` (for the updater). |
 | `Source/` | The plugin: `PluginProcessor` (audio side), `NoteBridge.h` (lock-free hand-over to the UI), `Analysis` (runs the chord and scale detection), `PluginEditor` (window), `Updater`, `Theme.h` (colours). |
 | `Source/components/` | The parts of the window: `KeyboardView`, `ChordDisplay`, `ScaleFinderPanel`, `ControlBar`. |

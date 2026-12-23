@@ -50,6 +50,7 @@ public:
     void resized() override;
 
 private:
+    bool rendererChecked = false;   // Windows: Wine check done (see timerCallback)
     /** Holds everything, so the whole window can be zoomed with one transform. */
     struct Content : juce::Component
     {

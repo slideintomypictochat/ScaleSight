@@ -488,8 +488,24 @@ void ScaleSightEditor::syncKeyboard()
     keyboard.setVelocities (velocities);
 }
 
+#if JUCE_WINDOWS
+namespace juce { bool juce_isRunningInWine(); }   // JUCE's own check: ntdll.dll exports wine_get_version
+#endif
+
 void ScaleSightEditor::timerCallback()
 {
+   #if JUCE_WINDOWS
+    // Under Wine, Direct2D draws through DirectComposition, which Wine doesn't really have: the
+    // window stays grey. JUCE 9 already picks its software renderer there; this makes sure of it.
+    if (! rendererChecked)
+        if (auto* peer = getPeer())
+        {
+            rendererChecked = true;
+            if (juce::juce_isRunningInWine() && peer->getCurrentRenderingEngine() != 0)
+                peer->setCurrentRenderingEngine (0);   // 0 = "Software Renderer"
+        }
+   #endif
+
     // settings that change the window size
     const bool sizeChanged = juce::jlimit (75, 150, juce::roundToInt (proc.setting (P::zoomId))) != juce::roundToInt (zoom * 100.0f)
                           || proc.isOn (P::compactId) != compact
@@ -1095,9 +1111,9 @@ void ScaleSightEditor::updateButtonClicked()
                        .withIconType (juce::MessageBoxIconType::InfoIcon)
                        .withTitle ("Update ScaleSight")
                        .withMessage (message)
-                       .withButton ("Install now")
-                       .withButton ("What's new")
-                       .withButton ("Later")
+                       .withButton ("Install now", 1)
+                       .withButton ("What's new", 2)
+                       .withButton ("Later", 0)
                        .withParentComponent (this);
 
     juce::Component::SafePointer<ScaleSightEditor> safeThis (this);

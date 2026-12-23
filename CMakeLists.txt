@@ -1,7 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
+# Windows: link the MSVC runtime statically (/MT), so the plugin doesn't need MSVCP140/VCRUNTIME140
+# installed (e.g. in a Wine prefix). Must be set before any target is created.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 # Version = release tag (v1.1.0). Bump this before publishing a release: the release workflow
 # checks that the tag matches, and the in-plugin updater compares it with the latest release.
-project(ScaleSight VERSION 1.3.0)
+project(ScaleSight VERSION 1.3.1)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -23,7 +26,7 @@ if(NOT SCALESIGHT_BUILD_PLUGIN)
     return()
 endif()
 
-# By default CMake downloads JUCE 8.0.9 from GitHub the first time you build.
+# By default CMake downloads JUCE 9.0.7 from GitHub the first time you build.
 # If you already have JUCE on disk, pass -DJUCE_DIR=path/to/JUCE instead.
 if(DEFINED JUCE_DIR)
     add_subdirectory(${JUCE_DIR} JUCE)
@@ -31,7 +34,7 @@ else()
     include(FetchContent)
     FetchContent_Declare(JUCE
         GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
-        GIT_TAG        8.0.9
+        GIT_TAG        9.0.7
         GIT_SHALLOW    TRUE)
     FetchContent_MakeAvailable(JUCE)
 endif()
@@ -50,7 +53,7 @@ juce_add_plugin(ScaleSight
     PLUGIN_CODE                 ScSi
     FORMATS                     ${SCALESIGHT_FORMATS}
     # Registered as an instrument so FL Studio puts it in the Channel Rack and the
-    # Patcher feeds it MIDI. It outputs silence.
+    # Patcher feeds it MIDI. Audio passes straight through; it makes no sound of its own.
     IS_SYNTH                    TRUE
     NEEDS_MIDI_INPUT            TRUE
     NEEDS_MIDI_OUTPUT           TRUE

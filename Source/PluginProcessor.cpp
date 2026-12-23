@@ -6,11 +6,14 @@ using scalesight::ScaleType;
 
 namespace
 {
-    // Information only: hidden from automation so the DAW never records it.
+    // Information only: hidden from automation, and marked as a meter so VST3 hosts see it as
+    // read-only (it shows what ScaleSight hears; it is not a setting and isn't restored from a project).
     std::unique_ptr<juce::AudioParameterInt> makeInfoParam (const char* id, const char* name, int maxValue)
     {
         return std::make_unique<juce::AudioParameterInt> (juce::ParameterID { id, 1 }, name, 0, maxValue, 0,
-                                                          juce::AudioParameterIntAttributes().withAutomatable (false));
+                                                          juce::AudioParameterIntAttributes()
+                                                              .withAutomatable (false)
+                                                              .withCategory (juce::AudioProcessorParameter::otherMeter));
     }
 
     std::unique_ptr<juce::AudioParameterChoice> makeSetting (const char* id, const char* name,
@@ -119,7 +122,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout ScaleSightProcessor::createL
 }
 
 ScaleSightProcessor::ScaleSightProcessor()
-    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+    // An audio input too: whatever comes in goes straight out (ScaleSight never makes or mutes sound).
+    : AudioProcessor (BusesProperties().withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
+                                       .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       params (*this, nullptr, "ScaleSight", createLayout())
 {
     passThrough = params.getRawParameterValue (passThroughId);
@@ -138,7 +143,10 @@ ScaleSightProcessor::~ScaleSightProcessor()
 bool ScaleSightProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     const auto out = layouts.getMainOutputChannelSet();
-    return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
+    const auto in  = layouts.getMainInputChannelSet();
+    if (out != juce::AudioChannelSet::stereo() && out != juce::AudioChannelSet::mono())
+        return false;
+    return in.isDisabled() || in == out;   // no input, or the same as the output (audio passes through)
 }
 
 void ScaleSightProcessor::prepareToPlay (double, int)
@@ -218,7 +226,10 @@ void ScaleSightProcessor::addUiNote (int note, bool isOn)
 void ScaleSightProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
-    buffer.clear();   // silent: the sound comes from your synth
+    // Audio passes through untouched (the sound comes from your synth); only output channels
+    // with no matching input are cleared.
+    for (int ch = getTotalNumInputChannels(); ch < buffer.getNumChannels(); ++ch)
+        buffer.clear (ch, 0, buffer.getNumSamples());
 
     if (resetRequested.exchange (false))
         handleAllNotesOff();

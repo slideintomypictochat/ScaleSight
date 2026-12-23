@@ -92,9 +92,13 @@ public:
         factory.setTooltip ("Go back to ScaleSight's original settings and forget your saved default.");
         factory.onClick = [this]
         {
-            auto options = juce::MessageBoxOptions::makeOptionsOkCancel (juce::MessageBoxIconType::QuestionIcon,
-                               "Reset to factory", "Put every setting back to how ScaleSight came, and forget your "
-                               "saved default?", "Reset", "Cancel", this);
+            auto options = juce::MessageBoxOptions()
+                               .withIconType (juce::MessageBoxIconType::QuestionIcon)
+                               .withTitle ("Reset to factory")
+                               .withMessage ("Put every setting back to how ScaleSight came, and forget your saved default?")
+                               .withButton ("Reset", 1)
+                               .withButton ("Cancel", 0)
+                               .withAssociatedComponent (this);
             juce::Component::SafePointer<Content> safe (this);
             juce::AlertWindow::showAsync (options, [safe] (int result)
             {
