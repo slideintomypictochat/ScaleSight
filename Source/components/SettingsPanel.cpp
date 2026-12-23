@@ -69,6 +69,10 @@ public:
         section ("SCALE FINDER");
         slider (P::memoryId, "Memory", " s", "How long the scale finder remembers what you played.");
 
+        section ("MIDI");
+        toggle (P::passThroughId, "MIDI thru",
+                "Send the notes you play out of ScaleSight, so a synth set to ScaleSight's MIDI port can play them.");
+
         section ("WINDOW");
         auto& zoom = slider (P::zoomId, "Zoom", "%");
         zoom.setChangeNotificationOnlyOnRelease (true);   // resize once, when you let go
